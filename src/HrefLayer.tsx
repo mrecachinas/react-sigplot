@@ -1,5 +1,5 @@
 import type { HrefOnload, LayerOptions } from './plot.js';
-import { useLayer } from './useLayer.js';
+import { copyOf, useLayer } from './useLayer.js';
 
 export interface HrefLayerProps {
   /** URL of a BLUEFILE or MATFILE. Changing it replaces the layer. */
@@ -26,7 +26,8 @@ export default function HrefLayer({
     { href, onload, options },
     {
       recreateOn: 'href',
-      create: (plot, p) => plot.overlay_href(p.href, p.onload, p.options),
+      create: (plot, p) =>
+        plot.overlay_href(p.href, p.onload, copyOf(p.options)),
       update: (plot, ids, p, prev) => {
         if (p.options !== prev.options && p.options) {
           for (const id of ids) {

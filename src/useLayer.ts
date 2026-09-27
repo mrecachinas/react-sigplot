@@ -11,6 +11,14 @@ export interface LayerSpec<P> {
   recreateOn?: keyof P;
 }
 
+/**
+ * Shallow-copies options before handing them to sigplot, which mutates some
+ * of its inputs (e.g. deleting `name`, setting `pipe`).
+ */
+export function copyOf<T extends object>(value: T | undefined): T | undefined {
+  return value ? { ...value } : undefined;
+}
+
 function shallowEqual<P extends object>(a: P, b: P): boolean {
   for (const key in a) {
     if (a[key] !== b[key]) return false;

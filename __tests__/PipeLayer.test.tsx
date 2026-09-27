@@ -19,6 +19,18 @@ describe('<PipeLayer />', () => {
     expect(plot._Gx.lyr).toHaveLength(0);
   });
 
+  it('does not let sigplot mutate the options passed in', () => {
+    const plot = createPlot();
+    // sigplot sets `pipe` on the header; frozen, that write is silently lost
+    const options = Object.freeze({ type: 2000, subsize: 1000 });
+    const layerOptions = Object.freeze({ name: 'stream' });
+    renderWithPlot(
+      plot,
+      <PipeLayer options={options} layerOptions={layerOptions} />,
+    );
+    expect(plot._Gx.lyr[0].hcb.pipe).toBe(true);
+  });
+
   it.each([
     ['number[]', [1, 2, 3]],
     ['Float32Array', new Float32Array([1, 2, 3])],

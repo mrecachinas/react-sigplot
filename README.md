@@ -27,7 +27,8 @@ Options props (`options`, `layerOptions`, `overrides`) and `data` are compared b
 |`width`|`number`|300|Width of the `div` wrapping SigPlot|
 |`display`|`string`|inline-block|CSS display type for `div` wrapping SigPlot|
 |`styles`|`CSSProperties`|`undefined`|any other CSS Styles as JS object|
-|`options`|`object`|`{all: true, expand: true, autol: 100, autohide_panbars: true}`|SigPlot `Plot` options|
+|`options`|`PlotOptions`|`{all: true, expand: true, autol: 100, autohide_panbars: true}`|SigPlot `Plot` options (see [Options](#options))|
+|`onMtag`|`(event: MtagEvent) => void`|`undefined`|Called on a click, or a ctrl/⌘-drag (which also reports the box size in `w`/`h`)|
 |`ref`|`Ref<Plot \| null>`|`undefined`|Receives the underlying sigplot `Plot` instance|
 
 ### \<ArrayLayer />
@@ -77,11 +78,35 @@ Options props (`options`, `layerOptions`, `overrides`) and `data` are compared b
 |`plugin`|`PlotPlugin`|required|A sigplot plugin instance|
 |`zorder`|`number`|topmost|Render order among plugins (must be > 0)|
 
+### \<BoxesPlugin />
+
+Draws boxes on the plot with sigplot's boxes plugin.
+
+|Property|Type|Default|Explanation|
+|---|---|---|---|
+|`options`|`BoxesPluginOptions`|`undefined`|Plugin-wide defaults (`enableSelect`, `enableMove`, `enableResize`, `fill`, `strokeStyle`, …); changes apply to existing boxes|
+|`addOnMtag`|`boolean`|`false`|Add a box when the user ctrl/⌘-drags a region|
+|`onAdd`|`(box: Box) => void`|`undefined`|Called when a box is added|
+|`onRemove`|`(box: Box) => void`|`undefined`|Called when a box is removed|
+|`onMove`|`(box: Box) => void`|`undefined`|Called after the user moves or resizes a box|
+|`onSelect`|`(boxes: Box[]) => void`|`undefined`|Called with the boxes under a click|
+|`zorder`|`number`|topmost|Render order among plugins; changing it recreates the plugin and clears its boxes|
+|`ref`|`Ref<BoxesPluginInstance \| null>`|`undefined`|Receives the plugin, for `addBox`, `removeBox`, `clearBoxes`, and `getBoxes`|
+
+Callbacks receive copies of the boxes, so they're safe to keep in React state.
+
 ### Hooks and types
 
 - **`usePlot()`** — Returns the parent `Plot` instance from context. Use this in custom layer or plugin components.
+- **`usePlotEvent(type, handler)`** — Listens for a sigplot event (`'mtag'`, `'zoom'`, `'boxadd'`, …) on the parent plot. The handler can change on every render without re-subscribing.
 - **`SigPlotContext`** — The React context providing the `Plot` instance.
-- Types: `Plot`, `PlotLayer`, `PlotPlugin`, `LayerId`, `PlotData`, `PlotOptions`, `DataHeader`, `LayerOptions`, `BlueHeader`, `HrefOnload`, and each component's `*Props`.
+- Types: `Plot`, `PlotLayer`, `PlotPlugin`, `LayerId`, `PlotData`, `PlotOptions`, `DataHeader`, `LayerOptions`, `BlueHeader`, `HrefOnload`, `Box`, `BoxesPluginOptions`, `BoxesPluginInstance`, `MtagEvent`, `PlotEventMap`, and each component's `*Props`.
+
+### Options
+
+`PlotOptions`, `DataHeader`, and `LayerOptions` list the settings sigplot 3.x reads, with editor autocomplete and docs. Settings that aren't listed are still accepted.
+
+sigplot reads some plot settings only when the plot is created and others only when `options` changes. Each is marked in its doc comment. For example, hide the grid with `nogrid` at creation, or toggle it later with `grid`.
 
 ## Usage
 
@@ -122,6 +147,45 @@ import { type Plot, SigPlot } from 'react-sigplot';
 function App() {
   const plotRef = useRef<Plot | null>(null);
   return <SigPlot ref={plotRef} />;
+}
+```
+
+### Drawing boxes
+
+```tsx
+import { useRef, useState } from 'react';
+import {
+  type Box,
+  BoxesPlugin,
+  type BoxesPluginInstance,
+  SigPlot,
+} from 'react-sigplot';
+
+const BOX_OPTIONS = { enableSelect: true, enableMove: true, enableResize: true };
+
+function App() {
+  const boxes = useRef<BoxesPluginInstance | null>(null);
+  const [added, setAdded] = useState<Box[]>([]);
+
+  return (
+    <>
+      <SigPlot>
+        <BoxesPlugin
+          ref={boxes}
+          options={BOX_OPTIONS}
+          addOnMtag
+          onAdd={(box) => setAdded((prev) => [...prev, box])}
+        />
+      </SigPlot>
+      <button type="button" onClick={() => boxes.current?.addBox({ x: 0, y: 1, w: 100, h: 0.5 })}>
+        Add box
+      </button>
+      <button type="button" onClick={() => boxes.current?.clearBoxes()}>
+        Clear
+      </button>
+      <p>{added.length} boxes added</p>
+    </>
+  );
 }
 ```
 

@@ -1,5 +1,5 @@
 import type { DataHeader, LayerOptions, PlotData } from './plot.js';
-import { useLayer } from './useLayer.js';
+import { copyOf, useLayer } from './useLayer.js';
 
 export interface PipeLayerProps {
   /** The next chunk of data to push; each new reference is pushed once. */
@@ -32,7 +32,7 @@ export default function PipeLayer({
     { data, options, layerOptions },
     {
       create: (plot, p) => {
-        const id = plot.overlay_pipe(p.options, p.layerOptions);
+        const id = plot.overlay_pipe(copyOf(p.options), copyOf(p.layerOptions));
         if (hasData(p.data)) {
           plot.push(id, p.data);
         }

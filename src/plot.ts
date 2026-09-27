@@ -1,18 +1,20 @@
 // sigplot is CommonJS (`module.exports = sigplot`), so Node's ESM loader can't
 // see named exports. Import the default export and read `Plot` off it.
 import sigplot from 'sigplot';
+import type { DataHeader, LayerOptions, PlotOptions } from './options.js';
+
+export type {
+  AutoscaleMode,
+  ComplexMode,
+  DataHeader,
+  LayerOptions,
+  LineType,
+  PlotOptions,
+  Units,
+} from './options.js';
 
 /** Opaque layer identifier (a UUID) returned by the `overlay_*` methods. */
 export type LayerId = string;
-
-/** Plot-level settings, e.g. `{ autol: 100, all: true }`. */
-export type PlotOptions = Record<string, unknown>;
-
-/** Data header fields, e.g. `{ type: 2000, subsize: 1000 }`. */
-export type DataHeader = Record<string, unknown>;
-
-/** Layer settings, e.g. `{ framesize: 1000, drawmode: 'scrolling' }`. */
-export type LayerOptions = Record<string, unknown>;
 
 /** 1-D numeric data: plain arrays, typed arrays, or a raw ArrayBuffer. */
 export type PlotData = ArrayLike<number> | ArrayBuffer;
@@ -100,3 +102,73 @@ export interface PlotConstructor {
 }
 
 export const Plot = sigplot.Plot as PlotConstructor;
+
+/** A box drawn by the boxes plugin. `x`/`y` is the upper-left corner. */
+export interface Box {
+  /** Unique ID assigned by the plugin. */
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  text?: string;
+  fill?: boolean;
+  fillStyle?: string;
+  strokeStyle?: string;
+  alpha?: number;
+  lineWidth?: number;
+  /** Treat `x`, `y`, `w`, `h` as pixels instead of data coordinates. */
+  absolutePlacement?: boolean;
+  /** Set by the plugin while the box is selected. */
+  selected?: boolean;
+}
+
+/** Plugin-wide defaults for the boxes plugin. */
+export interface BoxesPluginOptions {
+  /** Show the boxes (default `true`). */
+  display?: boolean;
+  /** Let users select boxes by clicking them. */
+  enableSelect?: boolean;
+  /** Let users drag boxes to move them. */
+  enableMove?: boolean;
+  /** Let users drag box edges and corners to resize them. */
+  enableResize?: boolean;
+  /** Outline width in pixels (default 1). */
+  lineWidth?: number;
+  /** Fill opacity from 0 to 1 (default 0.5). */
+  alpha?: number;
+  /** Font for box labels. */
+  font?: string;
+  /** Fill boxes. */
+  fill?: boolean;
+  /** Outline and label color. */
+  strokeStyle?: string;
+  /** Fill color. */
+  fillStyle?: string;
+  /** Treat box coordinates as pixels instead of data coordinates. */
+  absolutePlacement?: boolean;
+}
+
+/** A sigplot `BoxesPlugin` instance. */
+export interface BoxesPluginInstance extends PlotPlugin {
+  /** The plugin's current settings, including defaults. */
+  options: Required<
+    Omit<BoxesPluginOptions, 'font' | 'strokeStyle' | 'fillStyle'>
+  > &
+    BoxesPluginOptions;
+  /** Adds a box and returns its ID. */
+  addBox(box: Omit<Box, 'id' | 'selected'>): string;
+  removeBox(id: string): void;
+  clearBoxes(): void;
+  /** The plugin's live box objects; copy them before storing in React state. */
+  getBoxes(): Box[];
+  getSelectedBoxes(): Box[];
+  bringBoxToFront(id: string): void;
+  sendBoxToBack(id: string): void;
+  enableSelect(enabled: boolean): void;
+}
+
+export const BoxesPluginClass = (sigplot.plugins as { BoxesPlugin: unknown })
+  .BoxesPlugin as new (
+  options?: BoxesPluginOptions,
+) => BoxesPluginInstance;

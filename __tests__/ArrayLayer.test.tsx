@@ -108,6 +108,18 @@ describe('<ArrayLayer />', () => {
     expect(getLayer).not.toHaveBeenCalled();
   });
 
+  it('does not let sigplot mutate the options passed in', () => {
+    const plot = createPlot();
+    // sigplot deletes `name` from the layer options it's given
+    const layerOptions = { name: 'signal' };
+    renderWithPlot(
+      plot,
+      <ArrayLayer data={[1, 2]} layerOptions={layerOptions} />,
+    );
+    expect(layerOptions).toEqual({ name: 'signal' });
+    expect(plot._Gx.lyr[0].name).toBe('signal');
+  });
+
   it('keeps tracking its own layer after a sibling is removed', () => {
     const plot = createPlot();
     let showFirst: (show: boolean) => void = () => {};

@@ -32,3 +32,12 @@ const m = sigplot.m as {
 export function blueHeader(data: ArrayLike<number>): BlueHeader {
   return m.initialize(data, {});
 }
+
+/** Dispatches a sigplot-style event (a plain `Event` with extra fields). */
+export function emit(plot: Plot, type: string, fields: object = {}): Event {
+  const event = Object.assign(new Event(type, { cancelable: true }), fields);
+  (
+    plot as unknown as { _Mx: { wid_canvas: HTMLCanvasElement } }
+  )._Mx.wid_canvas.dispatchEvent(event);
+  return event;
+}

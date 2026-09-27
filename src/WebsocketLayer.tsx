@@ -1,5 +1,5 @@
 import type { DataHeader, LayerOptions } from './plot.js';
-import { useLayer } from './useLayer.js';
+import { copyOf, useLayer } from './useLayer.js';
 
 export interface WebsocketLayerProps {
   /** Websocket server URL. Changing it reconnects. */
@@ -27,9 +27,8 @@ export default function WebsocketLayer({
     { wsurl, overrides, options },
     {
       recreateOn: 'wsurl',
-      // sigplot mutates `overrides`, so hand it a copy
       create: (plot, p) =>
-        plot.overlay_websocket(p.wsurl, { ...p.overrides }, p.options),
+        plot.overlay_websocket(p.wsurl, copyOf(p.overrides), copyOf(p.options)),
       update: (plot, [id], p, prev) => {
         if (p.options !== prev.options && p.options) {
           plot.get_layer(id)?.change_settings(p.options);

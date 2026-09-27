@@ -1,11 +1,17 @@
 import { useEffect, useState } from 'react';
-import { ArrayLayer, HrefLayer, PipeLayer, SigPlot } from '../src';
+import { ArrayLayer, BoxesPlugin, HrefLayer, PipeLayer, SigPlot } from '../src';
 
 // Options are compared by reference, so keep them stable between renders
 const PLOT_OPTIONS = { autol: 1 };
 const RASTER_HEADER = { type: 2000, subsize: 100 };
 const PIPE_HEADER = { type: 2000, subsize: 1000 };
 const HREF = 'https://sigplot.lgsinnovations.com/dat/penny.prm';
+const BOX_OPTIONS = {
+  enableSelect: true,
+  enableMove: true,
+  enableResize: true,
+  fill: true,
+};
 
 export default function App() {
   const [rasterData, setRasterData] = useState<number[]>([]);
@@ -47,7 +53,11 @@ export default function App() {
       </SigPlot>
       <SigPlot width={width}>
         <HrefLayer href={HREF} />
+        <BoxesPlugin options={BOX_OPTIONS} addOnMtag />
       </SigPlot>
+      <p style={{ color: '#aaa', textAlign: 'center' }}>
+        Ctrl/⌘-drag on the penny to draw a box, then drag it to move or resize.
+      </p>
     </div>
   );
 }

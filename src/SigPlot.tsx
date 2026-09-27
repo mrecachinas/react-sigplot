@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { type MtagEvent, usePlotListener } from './events.js';
 import { Plot, type PlotOptions } from './plot.js';
 import { SigPlotContext } from './SigPlotContext.js';
 
@@ -19,6 +20,11 @@ export interface SigPlotProps {
   styles?: CSSProperties;
   /** Plot settings, passed to the `Plot` constructor and `change_settings`. */
   options?: PlotOptions;
+  /**
+   * Called on a mouse "tag": a click, or a ctrl/⌘-drag, which also reports
+   * the box size in `w`/`h`.
+   */
+  onMtag?: (event: MtagEvent) => void;
   /** Receives the underlying sigplot `Plot` instance (or `null`). */
   ref?: Ref<Plot | null>;
 }
@@ -42,6 +48,7 @@ export default function SigPlot({
   display = 'inline-block',
   styles,
   options = DEFAULT_OPTIONS,
+  onMtag,
   ref,
 }: SigPlotProps) {
   const elementRef = useRef<HTMLDivElement>(null);
@@ -49,6 +56,7 @@ export default function SigPlot({
   const applied = useRef({ height, width, options });
 
   useImperativeHandle<Plot | null, Plot | null>(ref, () => plot, [plot]);
+  usePlotListener(plot, 'mtag', onMtag);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: the Plot is created once per mount; later size/option changes are applied by the effect below
   useEffect(() => {

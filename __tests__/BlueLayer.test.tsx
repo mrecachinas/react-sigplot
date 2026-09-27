@@ -32,7 +32,9 @@ describe('<BlueLayer />', () => {
     );
 
     expect(overlay).toHaveBeenCalledTimes(2);
-    expect(overlay.mock.calls[1][1]).toBe(layerOptions);
+    // sigplot deletes `name` from the options it's given; ours stay intact
+    expect(layerOptions).toEqual({ name: 'blue' });
+    expect(plot._Gx.lyr[0].name).toBe('blue');
     expect(reload).not.toHaveBeenCalled();
     expect(plot._Gx.lyr).toHaveLength(1);
     expect(plot._Gx.lyr[0].ypoint).toEqual(new Float64Array([4, 5]));
