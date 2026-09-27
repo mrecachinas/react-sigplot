@@ -1,5 +1,6 @@
 import type { DataHeader, LayerOptions, PlotData } from './plot.js';
-import { copyOf, useLayer } from './useLayer.js';
+import { useLayer } from './useLayer.js';
+import { copyOf } from './utils.js';
 
 export interface ArrayLayerProps {
   /** 1-D data, or an array of rows for a 2-D raster. */
@@ -27,16 +28,16 @@ export default function ArrayLayer({
     {
       create: (plot, p) =>
         plot.overlay_array(p.data, p.options, copyOf(p.layerOptions)),
-      update: (plot, [id], p, prev) => {
-        const header = p.options !== prev.options ? p.options : undefined;
-        if (p.data !== prev.data) {
+      update: (plot, [id], p, changed) => {
+        const header = changed('options') ? p.options : undefined;
+        if (changed('data')) {
           // reload applies the header itself; only pass it when it changed
           plot.reload(id, p.data ?? [], header);
         } else if (header) {
-          plot.headermod(id, header);
+          plot.headermod(id, copyOf(header));
         }
-        if (p.layerOptions !== prev.layerOptions && p.layerOptions) {
-          plot.get_layer(id)?.change_settings(p.layerOptions);
+        if (changed('layerOptions') && p.layerOptions) {
+          plot.get_layer(id)?.change_settings(copyOf(p.layerOptions));
         }
       },
     },

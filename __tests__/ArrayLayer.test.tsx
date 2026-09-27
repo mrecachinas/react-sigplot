@@ -120,6 +120,16 @@ describe('<ArrayLayer />', () => {
     expect(plot._Gx.lyr[0].name).toBe('signal');
   });
 
+  it('passes user_data through by reference', () => {
+    const plot = createPlot();
+    const userData = { id: 7 };
+    renderWithPlot(
+      plot,
+      <ArrayLayer data={[1, 2]} layerOptions={{ user_data: userData }} />,
+    );
+    expect(plot._Gx.lyr[0].user_data).toBe(userData);
+  });
+
   it('keeps tracking its own layer after a sibling is removed', () => {
     const plot = createPlot();
     let showFirst: (show: boolean) => void = () => {};

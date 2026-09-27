@@ -17,7 +17,7 @@ Provides React components that wrap the [SigPlot](https://github.com/LGSInnovati
 
 ## Properties
 
-Options props (`options`, `layerOptions`, `overrides`) and `data` are compared by reference. Keep them stable between renders (module constants, `useMemo`, or state) so unchanged values aren't re-applied on every render.
+Options props (`options`, `layerOptions`, `overrides`) are compared by value, so inline objects like `options={{ autol: 1 }}` are only re-applied when their contents change. `data` is compared by reference: pass a new array to update the plot, and keep the same array to leave it alone.
 
 ### \<SigPlot />
 
@@ -281,6 +281,7 @@ react-sigplot now depends on sigplot `^3.1.7`. The old `^2.0.0-rc20` range actua
   - `BlueLayer` replaces its layer when given a new header instead of calling `reload`.
   - `WebsocketLayer` reconnects only when `wsurl` changes.
   - A data change sends the header with the same `reload`/`push` call instead of a separate `headermod`.
+  - Options objects are compared by value. A new object with the same contents is no longer re-applied, and sigplot receives a copy, so your objects aren't modified.
 - **Packaging** — ESM (`dist/react-sigplot.js`) and CommonJS (`dist/react-sigplot.cjs`) builds with type declarations. The UMD build and `window` global are gone (React 19 ships no UMD build), and the `exports` map blocks deep imports such as `react-sigplot/src/...` and `react-sigplot/dist/react-sigplot.js`.
 - **`WPipeLayer` removed** — it was never exported from the package entry point.
 

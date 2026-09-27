@@ -1,5 +1,6 @@
 import { render } from '@testing-library/react';
 import { createRef, StrictMode, useLayoutEffect } from 'react';
+import sigplot from 'sigplot';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ArrayLayer, HrefLayer, PipeLayer, SigPlot, usePlot } from '../src';
 import { Plot } from '../src/plot';
@@ -172,6 +173,25 @@ describe('<SigPlot />', () => {
       expect(removedListeners).toContainEqual(listener);
     }
     expect(div.childNodes).toHaveLength(0);
+  });
+
+  it('does not let sigplot mutate the options passed in', () => {
+    // sigplot normalizes constructor options in place and fills in color
+    // defaults on change_settings
+    const options = { autol: 100 };
+    const changed = { autol: 50, colors: { bg: '#000' } };
+    const { rerender } = render(<SigPlot options={options} />);
+    rerender(<SigPlot options={changed} />);
+    expect(options).toEqual({ autol: 100 });
+    expect(changed).toEqual({ autol: 50, colors: { bg: '#000' } });
+  });
+
+  it("releases sigplot's cached canvas context on unmount", () => {
+    const mx = sigplot.mx as { _ctx?: CanvasRenderingContext2D };
+    const { unmount } = render(<SigPlot />);
+    expect(mx._ctx).toBeDefined();
+    unmount();
+    expect(mx._ctx).toBeUndefined();
   });
 
   it('works under StrictMode', () => {

@@ -9,8 +9,9 @@ import {
   useState,
 } from 'react';
 import { type MtagEvent, usePlotListener } from './events.js';
-import { Plot, type PlotOptions } from './plot.js';
+import { Plot, type PlotOptions, releaseDetachedContext } from './plot.js';
 import { SigPlotContext } from './SigPlotContext.js';
+import { copyOf, propChanged } from './utils.js';
 
 export interface SigPlotProps {
   children?: ReactNode;
@@ -62,15 +63,17 @@ export default function SigPlot({
   useEffect(() => {
     const element = elementRef.current;
     if (!element) return;
-    const instance = new Plot(element, options);
+    const instance = new Plot(element, copyOf(options));
     applied.current = { height, width, options };
     setPlot(instance);
+    // No setPlot(null) here: a state update from an unmounting component
+    // stays queued inside React and keeps the Plot alive until its next render
     return () => {
       // sigplot has no destroy(): detach its window/document listeners and
       // drop the canvases it injected so the element can be reused
       instance.disable_listeners();
       element.replaceChildren();
-      setPlot(null);
+      releaseDetachedContext();
     };
   }, []);
 
@@ -86,9 +89,9 @@ export default function SigPlot({
   }, [plot, height, width]);
 
   useEffect(() => {
-    if (!plot || options === applied.current.options) return;
+    if (!plot || !propChanged(applied.current.options, options)) return;
     applied.current = { ...applied.current, options };
-    plot.change_settings(options);
+    plot.change_settings(copyOf(options));
   }, [plot, options]);
 
   return (

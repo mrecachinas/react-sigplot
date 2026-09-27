@@ -13,6 +13,7 @@ import {
   type BoxesPluginOptions,
 } from './plot.js';
 import { usePlot } from './SigPlotContext.js';
+import { propChanged } from './utils.js';
 
 export interface BoxesPluginProps {
   /** Plugin-wide defaults; changes apply to the existing boxes. */
@@ -78,14 +79,12 @@ export default function BoxesPlugin({
     applied.current = options;
     plot.add_plugin(instance, zorder);
     setPlugin(instance);
-    return () => {
-      plot.remove_plugin(instance);
-      setPlugin(null);
-    };
+    // No setPlugin(null): see SigPlot's cleanup
+    return () => plot.remove_plugin(instance);
   }, [plot, zorder]);
 
   useEffect(() => {
-    if (!plugin || options === applied.current) return;
+    if (!plugin || !propChanged(applied.current, options)) return;
     applied.current = options;
     // Start from the defaults so removed options reset, then apply the rest
     Object.assign(plugin.options, new BoxesPluginClass(options).options);

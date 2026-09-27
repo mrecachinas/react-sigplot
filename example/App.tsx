@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ArrayLayer, BoxesPlugin, HrefLayer, PipeLayer, SigPlot } from '../src';
 
-// Options are compared by reference, so keep them stable between renders
 const PLOT_OPTIONS = { autol: 1 };
 const RASTER_HEADER = { type: 2000, subsize: 100 };
 const PIPE_HEADER = { type: 2000, subsize: 1000 };

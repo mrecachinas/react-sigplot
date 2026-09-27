@@ -1,5 +1,6 @@
 import type { DataHeader, LayerOptions, PlotData } from './plot.js';
-import { copyOf, useLayer } from './useLayer.js';
+import { useLayer } from './useLayer.js';
+import { copyOf } from './utils.js';
 
 export interface PipeLayerProps {
   /** The next chunk of data to push; each new reference is pushed once. */
@@ -38,16 +39,16 @@ export default function PipeLayer({
         }
         return id;
       },
-      update: (plot, [id], p, prev) => {
-        if (p.data !== prev.data && hasData(p.data)) {
+      update: (plot, [id], p, changed) => {
+        if (changed('data') && hasData(p.data)) {
           // Send the header with every push, as 0.x did: sigplot autoscales
           // on header-bearing pushes, so omitting it freezes the Y axis
           plot.push(id, p.data, p.options);
-        } else if (p.options !== prev.options && p.options) {
-          plot.headermod(id, p.options);
+        } else if (changed('options') && p.options) {
+          plot.headermod(id, copyOf(p.options));
         }
-        if (p.layerOptions !== prev.layerOptions && p.layerOptions) {
-          plot.get_layer(id)?.change_settings(p.layerOptions);
+        if (changed('layerOptions') && p.layerOptions) {
+          plot.get_layer(id)?.change_settings(copyOf(p.layerOptions));
         }
       },
     },

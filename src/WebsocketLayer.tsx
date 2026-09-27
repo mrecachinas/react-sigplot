@@ -1,5 +1,6 @@
 import type { DataHeader, LayerOptions } from './plot.js';
-import { copyOf, useLayer } from './useLayer.js';
+import { useLayer } from './useLayer.js';
+import { copyOf } from './utils.js';
 
 export interface WebsocketLayerProps {
   /** Websocket server URL. Changing it reconnects. */
@@ -29,9 +30,9 @@ export default function WebsocketLayer({
       recreateOn: 'wsurl',
       create: (plot, p) =>
         plot.overlay_websocket(p.wsurl, copyOf(p.overrides), copyOf(p.options)),
-      update: (plot, [id], p, prev) => {
-        if (p.options !== prev.options && p.options) {
-          plot.get_layer(id)?.change_settings(p.options);
+      update: (plot, [id], p, changed) => {
+        if (changed('options') && p.options) {
+          plot.get_layer(id)?.change_settings(copyOf(p.options));
         }
       },
     },

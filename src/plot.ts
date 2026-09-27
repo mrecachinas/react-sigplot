@@ -103,6 +103,19 @@ export interface PlotConstructor {
 
 export const Plot = sigplot.Plot as PlotConstructor;
 
+const mx = sigplot.mx as { _ctx?: CanvasRenderingContext2D } | undefined;
+
+/**
+ * sigplot caches the newest plot's 2D context in a module global
+ * (`mx._ctx`) that it never reads, which keeps that plot in memory after
+ * it's gone. Drop the cache once its canvas has left the page.
+ */
+export function releaseDetachedContext(): void {
+  if (mx?._ctx && !mx._ctx.canvas.isConnected) {
+    mx._ctx = undefined;
+  }
+}
+
 /** A box drawn by the boxes plugin. `x`/`y` is the upper-left corner. */
 export interface Box {
   /** Unique ID assigned by the plugin. */
