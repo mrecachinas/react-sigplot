@@ -1,23 +1,28 @@
 import {
   type CSSProperties,
   type ReactNode,
+  type Ref,
   useEffect,
+  useImperativeHandle,
   useRef,
   useState,
 } from 'react';
-import { Plot } from 'sigplot';
-import { SigPlotContext } from './SigPlotContext';
+import { Plot, type PlotOptions } from './plot.js';
+import { SigPlotContext } from './SigPlotContext.js';
 
 export interface SigPlotProps {
   children?: ReactNode;
   height?: number;
   width?: number;
-  display?: string;
+  display?: CSSProperties['display'];
   styles?: CSSProperties;
-  options?: Record<string, unknown>;
+  /** Plot settings, passed to the `Plot` constructor and `change_settings`. */
+  options?: PlotOptions;
+  /** Receives the underlying sigplot `Plot` instance (or `null`). */
+  ref?: Ref<Plot | null>;
 }
 
-const DEFAULT_OPTIONS: Record<string, unknown> = {
+const DEFAULT_OPTIONS: PlotOptions = {
   all: true,
   expand: true,
   autol: 100,
@@ -25,71 +30,58 @@ const DEFAULT_OPTIONS: Record<string, unknown> = {
 };
 
 /**
- * SigPlot React wrapper component
- *
- * Creates a sigplot.Plot instance and provides it to child layer/plugin
- * components via React Context. Children (e.g., ArrayLayer, PipeLayer)
- * don't render DOM nodes — they perform imperative canvas operations
- * on the parent Plot.
+ * Creates a sigplot `Plot` and provides it to child layer and plugin
+ * components via context. Children render no DOM of their own; they drive
+ * the plot imperatively.
  */
-function SigPlot({
+export default function SigPlot({
   children,
   height = 300,
   width = 300,
   display = 'inline-block',
   styles,
   options = DEFAULT_OPTIONS,
+  ref,
 }: SigPlotProps) {
   const elementRef = useRef<HTMLDivElement>(null);
-  const plotRef = useRef<Plot | null>(null);
   const [plot, setPlot] = useState<Plot | null>(null);
-  // Create Plot instance on mount
-  // biome-ignore lint/correctness/useExhaustiveDependencies: mount-only effect
+  const applied = useRef({ height, width, options });
+
+  useImperativeHandle<Plot | null, Plot | null>(ref, () => plot, [plot]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the Plot is created once per mount; later size/option changes are applied by the effect below
   useEffect(() => {
-    if (elementRef.current) {
-      plotRef.current = new Plot(elementRef.current, options);
-      setPlot(plotRef.current);
-    }
+    const element = elementRef.current;
+    if (!element) return;
+    const instance = new Plot(element, options);
+    applied.current = { height, width, options };
+    setPlot(instance);
     return () => {
-      // sigplot's cleanup() is a no-op, so manually remove injected canvases
-      if (elementRef.current) {
-        while (elementRef.current.firstChild) {
-          elementRef.current.removeChild(elementRef.current.firstChild);
-        }
-      }
-      plotRef.current = null;
+      // sigplot has no destroy(): detach its window/document listeners and
+      // drop the canvases it injected so the element can be reused
+      instance.disable_listeners();
+      element.replaceChildren();
       setPlot(null);
     };
   }, []);
 
-  // Handle dimension changes
-  // biome-ignore lint/correctness/useExhaustiveDependencies: re-check resize when dimensions change
   useEffect(() => {
-    if (!plotRef.current) return;
-    plotRef.current.checkresize();
-  }, [height, width]);
-
-  // Handle options changes
-  useEffect(() => {
-    if (!plotRef.current) return;
-    plotRef.current.change_settings(options);
-  }, [options]);
+    if (!plot) return;
+    const prev = applied.current;
+    applied.current = { height, width, options };
+    if (height !== prev.height || width !== prev.width) {
+      plot.checkresize();
+    }
+    if (options !== prev.options) {
+      plot.change_settings(options);
+    }
+  }, [plot, height, width, options]);
 
   return (
-    <div
-      style={{
-        height,
-        width,
-        display,
-        ...styles,
-      }}
-      ref={elementRef}
-    >
+    <div style={{ height, width, display, ...styles }} ref={elementRef}>
       <SigPlotContext.Provider value={plot}>
         {plot ? children : null}
       </SigPlotContext.Provider>
     </div>
   );
 }
-
-export default SigPlot;

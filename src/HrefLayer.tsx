@@ -1,53 +1,40 @@
-import { memo, useEffect, useRef } from 'react';
-import { usePlot } from './SigPlotContext';
+import type { HrefOnload, LayerOptions } from './plot.js';
+import { useLayer } from './useLayer.js';
 
 export interface HrefLayerProps {
-  href?: string;
-  onload?: ((hcb: unknown) => void) | null;
-  options?: Record<string, unknown>;
+  /** URL of a BLUEFILE or MATFILE. Changing it replaces the layer. */
+  href: string;
+  /** Called with the file header and layer ID once the file loads. */
+  onload?: HrefOnload | null;
+  /** Layer settings. */
+  options?: LayerOptions;
 }
 
 /**
- * Wrapper around sigplot.Plot.overlay_href
+ * Remote file data, wrapping `sigplot.Plot.overlay_href`.
  *
  *   <SigPlot>
  *     <HrefLayer href="/path/to/file.tmp" />
  *   </SigPlot>
  */
-function HrefLayer({ href = '', onload = null, options }: HrefLayerProps) {
-  const plot = usePlot();
-  const layerRef = useRef<number | null>(null);
-  const prevHrefRef = useRef(href);
-  const prevOptionsRef = useRef(options);
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: mount-only effect
-  useEffect(() => {
-    layerRef.current = plot.overlay_href(href, onload, options);
-    return () => {
-      if (layerRef.current !== null) {
-        plot.remove_layer(layerRef.current);
-      }
-    };
-  }, []);
-
-  useEffect(() => {
-    if (layerRef.current === null) return;
-
-    if (href !== prevHrefRef.current) {
-      plot.deoverlay(layerRef.current);
-      layerRef.current = plot.overlay_href(href, onload, options);
-    } else if (options !== prevOptionsRef.current) {
-      const layer = plot.get_layer(layerRef.current);
-      if (layer && options != null) {
-        layer.change_settings(options);
-      }
-    }
-
-    prevHrefRef.current = href;
-    prevOptionsRef.current = options;
-  }, [href, onload, options, plot]);
-
+export default function HrefLayer({
+  href,
+  onload = null,
+  options,
+}: HrefLayerProps) {
+  useLayer(
+    { href, onload, options },
+    {
+      recreateOn: 'href',
+      create: (plot, p) => plot.overlay_href(p.href, p.onload, p.options),
+      update: (plot, ids, p, prev) => {
+        if (p.options !== prev.options && p.options) {
+          for (const id of ids) {
+            plot.get_layer(id)?.change_settings(p.options);
+          }
+        }
+      },
+    },
+  );
   return null;
 }
-
-export default memo(HrefLayer);

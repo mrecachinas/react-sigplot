@@ -1,124 +1,75 @@
-import { render } from '@testing-library/react';
-import { Plot } from 'sigplot';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import BlueLayer from '../src/BlueLayer';
-import { SigPlotContext } from '../src/SigPlotContext';
+import { BlueLayer } from '../src';
+import { Plot } from '../src/plot';
+import { blueHeader, createPlot, renderWithPlot } from './helpers';
 
 describe('<BlueLayer />', () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it('overlays bluefile data on mount', () => {
-    const element = document.createElement('div');
-    const plot = new Plot(element, {});
-
-    const overlayBluefileSpy = vi.spyOn(Plot.prototype, 'overlay_bluefile');
-
-    const data = { buf: new ArrayBuffer(128), type: 1000, subsize: 64 };
-    render(
-      <SigPlotContext.Provider value={plot}>
-        <BlueLayer data={data} />
-      </SigPlotContext.Provider>,
-    );
-
-    expect(overlayBluefileSpy).toHaveBeenCalledTimes(1);
-    expect(overlayBluefileSpy.mock.calls[0][0]).toBe(data);
-  });
-
-  it('reloads on data prop change', () => {
-    const element = document.createElement('div');
-    const plot = new Plot(element, {});
-
-    const reloadSpy = vi.spyOn(plot, 'reload').mockImplementation(() => {});
-
-    const data1 = { buf: new ArrayBuffer(128) };
-    const data2 = { buf: new ArrayBuffer(256) };
-
-    const { rerender } = render(
-      <SigPlotContext.Provider value={plot}>
-        <BlueLayer data={data1} />
-      </SigPlotContext.Provider>,
-    );
-
-    expect(reloadSpy).toHaveBeenCalledTimes(0);
-
-    rerender(
-      <SigPlotContext.Provider value={plot}>
-        <BlueLayer data={data2} />
-      </SigPlotContext.Provider>,
-    );
-
-    expect(reloadSpy).toHaveBeenCalledTimes(1);
-  });
-
-  it('headermods on options prop change', () => {
-    const element = document.createElement('div');
-    const plot = new Plot(element, {});
-
-    const headermodSpy = vi
-      .spyOn(plot, 'headermod')
-      .mockImplementation(() => {});
-
-    const data = { buf: new ArrayBuffer(128) };
-    const options = {};
-
-    const { rerender } = render(
-      <SigPlotContext.Provider value={plot}>
-        <BlueLayer data={data} options={options} />
-      </SigPlotContext.Provider>,
-    );
-
-    const newOptions = { subsize: 100 };
-    rerender(
-      <SigPlotContext.Provider value={plot}>
-        <BlueLayer data={data} options={newOptions} />
-      </SigPlotContext.Provider>,
-    );
-
-    expect(headermodSpy).toHaveBeenCalledTimes(1);
-  });
-
-  it('does nothing when props stay the same', () => {
-    const element = document.createElement('div');
-    const plot = new Plot(element, {});
-
-    const reloadSpy = vi.spyOn(Plot.prototype, 'reload');
-    const headermodSpy = vi.spyOn(Plot.prototype, 'headermod');
-
-    const data = { buf: new ArrayBuffer(128) };
-
-    const { rerender } = render(
-      <SigPlotContext.Provider value={plot}>
-        <BlueLayer data={data} />
-      </SigPlotContext.Provider>,
-    );
-
-    rerender(
-      <SigPlotContext.Provider value={plot}>
-        <BlueLayer data={data} />
-      </SigPlotContext.Provider>,
-    );
-
-    expect(reloadSpy).toHaveBeenCalledTimes(0);
-    expect(headermodSpy).toHaveBeenCalledTimes(0);
-  });
-
-  it('removes layer on unmount', () => {
-    const element = document.createElement('div');
-    const plot = new Plot(element, {});
-
-    const removeLayerSpy = vi.spyOn(Plot.prototype, 'remove_layer');
-
-    const data = { buf: new ArrayBuffer(128) };
-
-    const { unmount } = render(
-      <SigPlotContext.Provider value={plot}>
-        <BlueLayer data={data} />
-      </SigPlotContext.Provider>,
-    );
-
+  it('overlays the header on mount and removes it on unmount', () => {
+    const plot = createPlot();
+    const hcb = blueHeader([1, 2, 3]);
+    const { unmount } = renderWithPlot(plot, <BlueLayer data={hcb} />);
+    expect(plot._Gx.lyr).toHaveLength(1);
+    expect(plot._Gx.lyr[0].ypoint).toEqual(new Float64Array([1, 2, 3]));
     unmount();
-    expect(removeLayerSpy).toHaveBeenCalled();
+    expect(plot._Gx.lyr).toHaveLength(0);
+  });
+
+  it('replaces the layer when given a new header', () => {
+    const plot = createPlot();
+    const overlay = vi.spyOn(Plot.prototype, 'overlay_bluefile');
+    const reload = vi.spyOn(Plot.prototype, 'reload');
+    const layerOptions = { name: 'blue' };
+    const { rerender } = renderWithPlot(
+      plot,
+      <BlueLayer data={blueHeader([1, 2, 3])} layerOptions={layerOptions} />,
+    );
+    rerender(
+      <BlueLayer data={blueHeader([4, 5])} layerOptions={layerOptions} />,
+    );
+
+    expect(overlay).toHaveBeenCalledTimes(2);
+    expect(overlay.mock.calls[1][1]).toBe(layerOptions);
+    expect(reload).not.toHaveBeenCalled();
+    expect(plot._Gx.lyr).toHaveLength(1);
+    expect(plot._Gx.lyr[0].ypoint).toEqual(new Float64Array([4, 5]));
+  });
+
+  it('headermods when options change', () => {
+    const plot = createPlot();
+    const headermod = vi.spyOn(Plot.prototype, 'headermod');
+    const hcb = blueHeader([1, 2, 3]);
+    const { rerender } = renderWithPlot(
+      plot,
+      <BlueLayer data={hcb} options={{}} />,
+    );
+    rerender(<BlueLayer data={hcb} options={{ xdelta: 2 }} />);
+    expect(headermod).toHaveBeenCalledTimes(1);
+    expect(plot._Gx.lyr[0].hcb.xdelta).toBe(2);
+  });
+
+  it('changes layer settings when layerOptions change', () => {
+    const plot = createPlot();
+    const hcb = blueHeader([1, 2, 3, 4]);
+    const { rerender } = renderWithPlot(
+      plot,
+      <BlueLayer data={hcb} layerOptions={{ framesize: 4 }} />,
+    );
+    rerender(<BlueLayer data={hcb} layerOptions={{ framesize: 2 }} />);
+    expect(plot._Gx.lyr[0].size).toBe(2);
+  });
+
+  it('does nothing when props are unchanged', () => {
+    const plot = createPlot();
+    const hcb = blueHeader([1, 2, 3]);
+    const { rerender } = renderWithPlot(plot, <BlueLayer data={hcb} />);
+    const overlay = vi.spyOn(Plot.prototype, 'overlay_bluefile');
+    const headermod = vi.spyOn(Plot.prototype, 'headermod');
+    rerender(<BlueLayer data={hcb} />);
+    expect(overlay).not.toHaveBeenCalled();
+    expect(headermod).not.toHaveBeenCalled();
   });
 });

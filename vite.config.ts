@@ -1,4 +1,3 @@
-import { resolve } from 'node:path';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 
@@ -6,34 +5,20 @@ export default defineConfig({
   plugins: [react()],
   build: {
     lib: {
-      entry: resolve(__dirname, 'src/index.ts'),
-      name: 'ReactSigPlot',
-      formats: ['es', 'umd'],
-      fileName: (format) => `react-sigplot.${format}.js`,
+      entry: 'src/index.ts',
+      formats: ['es', 'cjs'],
+      fileName: 'react-sigplot',
     },
+    sourcemap: true,
     rollupOptions: {
-      external: ['react', 'react-dom', 'react/jsx-runtime', 'sigplot'],
-      output: {
-        globals: {
-          react: 'React',
-          'react-dom': 'ReactDOM',
-          'react/jsx-runtime': 'jsxRuntime',
-          sigplot: 'sigplot',
-        },
-      },
+      external: [/^react($|\/)/, /^sigplot($|\/)/],
     },
   },
   test: {
     environment: 'jsdom',
     setupFiles: ['./vitest.setup.ts'],
-    globals: true,
-    testTimeout: 30000,
-    fileParallelism: false,
-    pool: 'forks',
-    poolOptions: {
-      forks: {
-        execArgv: ['--no-warnings'],
-      },
-    },
+    // Node's built-in localStorage (Node 22.4+) conflicts with jsdom's and
+    // warns on every worker; let jsdom provide it
+    execArgv: ['--no-experimental-webstorage'],
   },
 });

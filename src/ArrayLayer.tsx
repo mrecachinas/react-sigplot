@@ -1,57 +1,45 @@
-import { memo, useEffect, useRef } from 'react';
-import { usePlot } from './SigPlotContext';
+import type { DataHeader, LayerOptions, PlotData } from './plot.js';
+import { useLayer } from './useLayer.js';
 
 export interface ArrayLayerProps {
-  data?: number[] | number[][] | ArrayBuffer;
-  options?: Record<string, unknown>;
-  layerOptions?: Record<string, unknown>;
+  /** 1-D data, or an array of rows for a 2-D raster. */
+  data?: PlotData | ReadonlyArray<ReadonlyArray<number>>;
+  /** Data header overrides (e.g. `{ type: 2000, subsize: 100 }`). */
+  options?: DataHeader;
+  /** Layer settings (e.g. `{ framesize: 1000 }`). */
+  layerOptions?: LayerOptions;
 }
 
 /**
- * ArrayLayer wrapper for sigplot.layer1d and sigplot.layer2d
- *
- * For static 1D and 2D JS arrays/ArrayBuffers.
+ * Static 1-D or 2-D data, wrapping `sigplot.Plot.overlay_array`.
  *
  *   <SigPlot>
  *     <ArrayLayer data={[1, 2, 3]} />
  *   </SigPlot>
  */
-function ArrayLayer({ data, options, layerOptions }: ArrayLayerProps) {
-  const plot = usePlot();
-  const layerRef = useRef<number | null>(null);
-  const prevDataRef = useRef(data);
-  const prevOptionsRef = useRef(options);
-  const prevLayerOptionsRef = useRef(layerOptions);
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: mount-only effect
-  useEffect(() => {
-    layerRef.current = plot.overlay_array(data, options, layerOptions);
-    return () => {
-      if (layerRef.current !== null) {
-        plot.remove_layer(layerRef.current);
-      }
-    };
-  }, []);
-
-  useEffect(() => {
-    if (layerRef.current === null) return;
-
-    if (data !== prevDataRef.current) {
-      plot.reload(layerRef.current, data, options);
-    }
-    if (options !== prevOptionsRef.current) {
-      plot.headermod(layerRef.current, options);
-    }
-    if (layerOptions !== prevLayerOptionsRef.current && layerOptions != null) {
-      plot.get_layer(layerRef.current).change_settings(layerOptions);
-    }
-
-    prevDataRef.current = data;
-    prevOptionsRef.current = options;
-    prevLayerOptionsRef.current = layerOptions;
-  }, [data, options, layerOptions, plot]);
-
+export default function ArrayLayer({
+  data,
+  options,
+  layerOptions,
+}: ArrayLayerProps) {
+  useLayer(
+    { data, options, layerOptions },
+    {
+      create: (plot, p) =>
+        plot.overlay_array(p.data, p.options, p.layerOptions),
+      update: (plot, [id], p, prev) => {
+        const header = p.options !== prev.options ? p.options : undefined;
+        if (p.data !== prev.data) {
+          // reload applies the header itself; only pass it when it changed
+          plot.reload(id, p.data ?? [], header);
+        } else if (header) {
+          plot.headermod(id, header);
+        }
+        if (p.layerOptions !== prev.layerOptions && p.layerOptions) {
+          plot.get_layer(id)?.change_settings(p.layerOptions);
+        }
+      },
+    },
+  );
   return null;
 }
-
-export default memo(ArrayLayer);

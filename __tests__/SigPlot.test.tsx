@@ -1,18 +1,22 @@
 import { render } from '@testing-library/react';
-import { Plot } from 'sigplot';
+import { createRef, StrictMode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import ArrayLayer from '../src/ArrayLayer';
-import HrefLayer from '../src/HrefLayer';
-import PipeLayer from '../src/PipeLayer';
-import SigPlot from '../src/SigPlot';
-import { usePlot } from '../src/SigPlotContext';
+import { ArrayLayer, HrefLayer, PipeLayer, SigPlot, usePlot } from '../src';
+import { Plot } from '../src/plot';
+import { range } from './helpers';
 
-// Helper component to capture the Plot instance from context
 let capturedPlot: Plot | null = null;
 function PlotCapture() {
   capturedPlot = usePlot();
   return null;
 }
+
+const DEFAULTS = {
+  all: true,
+  expand: true,
+  autol: 100,
+  autohide_panbars: true,
+};
 
 describe('<SigPlot />', () => {
   afterEach(() => {
@@ -20,7 +24,7 @@ describe('<SigPlot />', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders with no child layer', () => {
+  it('renders a default-sized plot with default options', () => {
     const { container } = render(
       <SigPlot>
         <PlotCapture />
@@ -30,95 +34,12 @@ describe('<SigPlot />', () => {
     expect(div.style.width).toBe('300px');
     expect(div.style.height).toBe('300px');
     expect(div.style.display).toBe('inline-block');
-    expect(capturedPlot).not.toBeNull();
-    expect(capturedPlot?._Gx.all).toBe(true);
-    expect(capturedPlot?._Gx.expand).toBe(true);
-    expect(capturedPlot?._Gx.autol).toBe(100);
-    expect(capturedPlot?._Gx.autohide_panbars).toBe(true);
+    expect(capturedPlot).toBeInstanceOf(Plot);
+    expect(capturedPlot?._Gx).toMatchObject(DEFAULTS);
     expect(capturedPlot?._Gx.lyr).toHaveLength(0);
   });
 
-  it('renders with no child layer with custom height and width', () => {
-    const { container } = render(
-      <SigPlot height={500} width={800}>
-        <PlotCapture />
-      </SigPlot>,
-    );
-    const div = container.firstElementChild as HTMLDivElement;
-    expect(div.style.width).toBe('800px');
-    expect(div.style.height).toBe('500px');
-    expect(div.style.display).toBe('inline-block');
-    expect(capturedPlot).not.toBeNull();
-    expect(capturedPlot?._Gx.all).toBe(true);
-    expect(capturedPlot?._Gx.expand).toBe(true);
-    expect(capturedPlot?._Gx.autol).toBe(100);
-    expect(capturedPlot?._Gx.autohide_panbars).toBe(true);
-    expect(capturedPlot?._Gx.lyr).toHaveLength(0);
-  });
-
-  it('handles changing custom height and width', () => {
-    const { container, rerender } = render(
-      <SigPlot height={500} width={800}>
-        <PlotCapture />
-      </SigPlot>,
-    );
-    const div = container.firstElementChild as HTMLDivElement;
-    expect(div.style.width).toBe('800px');
-    expect(div.style.height).toBe('500px');
-
-    const checkresizeSpy = vi.spyOn(Plot.prototype, 'checkresize');
-
-    rerender(
-      <SigPlot height={200} width={800}>
-        <PlotCapture />
-      </SigPlot>,
-    );
-    expect(div.style.height).toBe('200px');
-    expect(div.style.width).toBe('800px');
-    expect(checkresizeSpy).toHaveBeenCalledTimes(1);
-
-    rerender(
-      <SigPlot height={200} width={100}>
-        <PlotCapture />
-      </SigPlot>,
-    );
-    expect(div.style.width).toBe('100px');
-    expect(div.style.height).toBe('200px');
-    expect(checkresizeSpy).toHaveBeenCalledTimes(2);
-  });
-
-  it('handles changing plot options', () => {
-    const options = {
-      all: true,
-      expand: true,
-      autol: 100,
-      autohide_panbars: true,
-    };
-    const { rerender } = render(
-      <SigPlot options={options}>
-        <PlotCapture />
-      </SigPlot>,
-    );
-    expect(capturedPlot).not.toBeNull();
-    expect(capturedPlot?._Gx.all).toBe(true);
-    expect(capturedPlot?._Gx.expand).toBe(true);
-    expect(capturedPlot?._Gx.autol).toBe(100);
-    expect(capturedPlot?._Gx.autohide_panbars).toBe(true);
-
-    const newOptions = {
-      all: false,
-      autol: 200,
-    };
-    rerender(
-      <SigPlot options={newOptions}>
-        <PlotCapture />
-      </SigPlot>,
-    );
-    expect(capturedPlot?._Gx.all).toBe(false);
-    expect(capturedPlot?._Gx.autol).toBe(200);
-  });
-
-  it('renders with no child layer with custom options and custom height and width', () => {
+  it('passes custom size and options to the plot', () => {
     const options = {
       all: false,
       expand: false,
@@ -133,155 +54,132 @@ describe('<SigPlot />', () => {
     const div = container.firstElementChild as HTMLDivElement;
     expect(div.style.width).toBe('800px');
     expect(div.style.height).toBe('500px');
-    expect(div.style.display).toBe('inline-block');
-    expect(capturedPlot).not.toBeNull();
+    expect(capturedPlot?._Gx).toMatchObject(options);
+  });
+
+  it('does not re-apply size or options after constructing the plot', () => {
+    const checkresize = vi.spyOn(Plot.prototype, 'checkresize');
+    const changeSettings = vi.spyOn(Plot.prototype, 'change_settings');
+    new Plot(document.createElement('div'), DEFAULTS);
+    const baseline = [
+      checkresize.mock.calls.length,
+      changeSettings.mock.calls.length,
+    ];
+    checkresize.mockClear();
+    changeSettings.mockClear();
+
+    render(<SigPlot />);
+    expect([
+      checkresize.mock.calls.length,
+      changeSettings.mock.calls.length,
+    ]).toEqual(baseline);
+  });
+
+  it('calls checkresize once per size change', () => {
+    const { container, rerender } = render(
+      <SigPlot height={500} width={800} />,
+    );
+    const div = container.firstElementChild as HTMLDivElement;
+    const checkresize = vi.spyOn(Plot.prototype, 'checkresize');
+
+    rerender(<SigPlot height={200} width={800} />);
+    expect(div.style.height).toBe('200px');
+    expect(checkresize).toHaveBeenCalledTimes(1);
+
+    rerender(<SigPlot height={200} width={100} />);
+    expect(div.style.width).toBe('100px');
+    expect(checkresize).toHaveBeenCalledTimes(2);
+
+    rerender(<SigPlot height={200} width={100} />);
+    expect(checkresize).toHaveBeenCalledTimes(2);
+  });
+
+  it('applies changed plot options', () => {
+    const { rerender } = render(
+      <SigPlot options={DEFAULTS}>
+        <PlotCapture />
+      </SigPlot>,
+    );
+    rerender(
+      <SigPlot options={{ all: false, autol: 200 }}>
+        <PlotCapture />
+      </SigPlot>,
+    );
     expect(capturedPlot?._Gx.all).toBe(false);
-    expect(capturedPlot?._Gx.expand).toBe(false);
-    expect(capturedPlot?._Gx.autol).toBe(1);
-    expect(capturedPlot?._Gx.autohide_panbars).toBe(false);
-    expect(capturedPlot?._Gx.lyr).toHaveLength(0);
+    expect(capturedPlot?._Gx.autol).toBe(200);
   });
 
-  it('renders with 1D ArrayLayer with no data', () => {
-    const options = {
-      all: true,
-      expand: true,
-      autol: 100,
-      autohide_panbars: true,
-    };
-    const oneDimensionalData: number[] = [];
+  it('renders child layers', () => {
+    vi.spyOn(Plot.prototype, 'overlay_href').mockReturnValue('href-layer');
+    const data = range(1001);
     render(
-      <SigPlot options={options}>
+      <SigPlot>
         <PlotCapture />
-        <ArrayLayer data={oneDimensionalData} />
-      </SigPlot>,
-    );
-    expect(capturedPlot).not.toBeNull();
-    expect(capturedPlot?._Gx.all).toBe(true);
-    expect(capturedPlot?._Gx.expand).toBe(true);
-    expect(capturedPlot?._Gx.autol).toBe(100);
-    expect(capturedPlot?._Gx.autohide_panbars).toBe(true);
-    expect(capturedPlot?._Gx.lyr).toHaveLength(1);
-    expect(capturedPlot?._Gx.lyr[0].ypoint).toBeNull();
-  });
-
-  it('renders with 2 1D ArrayLayers with no data', () => {
-    const options = {
-      all: true,
-      expand: true,
-      autol: 100,
-      autohide_panbars: true,
-    };
-    render(
-      <SigPlot options={options}>
-        <PlotCapture />
+        <ArrayLayer data={data} />
         <ArrayLayer data={[]} />
-        <ArrayLayer data={[]} />
-      </SigPlot>,
-    );
-    expect(capturedPlot).not.toBeNull();
-    expect(capturedPlot?._Gx.lyr).toHaveLength(2);
-    expect(capturedPlot?._Gx.lyr[0].ypoint).toBeNull();
-    expect(capturedPlot?._Gx.lyr[1].ypoint).toBeNull();
-  });
-
-  it('renders with 1D ArrayLayer with data', () => {
-    const options = {
-      all: true,
-      expand: true,
-      autol: 100,
-      autohide_panbars: true,
-    };
-    const random: number[] = [];
-    for (let i = 0; i <= 1000; i += 1) {
-      random.push(i * 10);
-    }
-    render(
-      <SigPlot options={options}>
-        <PlotCapture />
-        <ArrayLayer data={random} />
-      </SigPlot>,
-    );
-    expect(capturedPlot).not.toBeNull();
-    expect(capturedPlot?._Gx.lyr).toHaveLength(1);
-    expect(capturedPlot?._Gx.lyr[0].ypoint).toHaveLength(random.length);
-    expect(capturedPlot?._Gx.lyr[0].ypoint).toEqual(new Float64Array(random));
-  });
-
-  it('renders with 2 1D ArrayLayers with data', () => {
-    const options = {
-      all: true,
-      expand: true,
-      autol: 100,
-      autohide_panbars: true,
-    };
-
-    const random1: number[] = [];
-    for (let i = 0; i <= 1000; i += 1) {
-      random1.push(10 * i);
-    }
-
-    const random2: number[] = [];
-    for (let i = 0; i <= 1000; i += 1) {
-      random2.push(10 * i);
-    }
-
-    render(
-      <SigPlot options={options}>
-        <PlotCapture />
-        <ArrayLayer data={random1} />
-        <ArrayLayer data={random2} />
-      </SigPlot>,
-    );
-    expect(capturedPlot).not.toBeNull();
-    expect(capturedPlot?._Gx.lyr).toHaveLength(2);
-    expect(capturedPlot?._Gx.lyr[0].ypoint).toHaveLength(random1.length);
-    expect(capturedPlot?._Gx.lyr[0].ypoint).toEqual(new Float64Array(random1));
-    expect(capturedPlot?._Gx.lyr[1].ypoint).toHaveLength(random2.length);
-    expect(capturedPlot?._Gx.lyr[1].ypoint).toEqual(new Float64Array(random2));
-  });
-
-  it('renders with PipeLayer', () => {
-    const options = {
-      all: true,
-      expand: true,
-      autol: 100,
-      autohide_panbars: true,
-    };
-    const pipeOptions = { type: 2000, subsize: 1000 };
-    render(
-      <SigPlot options={options}>
-        <PlotCapture />
-        <PipeLayer options={pipeOptions} />
-      </SigPlot>,
-    );
-    expect(capturedPlot).not.toBeNull();
-    expect(capturedPlot?._Gx.lyr).toHaveLength(1);
-    expect(capturedPlot?._Gx.lyr[0].hcb.subsize).toBe(1000);
-    expect(capturedPlot?._Gx.lyr[0].hcb.type).toBe(2000);
-  });
-
-  it('renders with HrefLayer', () => {
-    const overlayHrefSpy = vi
-      .spyOn(Plot.prototype, 'overlay_href')
-      .mockReturnValue(0);
-    const options = {
-      all: true,
-      expand: true,
-      autol: 100,
-      autohide_panbars: true,
-    };
-    render(
-      <SigPlot options={options}>
-        <PlotCapture />
+        <PipeLayer options={{ type: 2000, subsize: 1000 }} />
         <HrefLayer href="dat/penny.prm" />
       </SigPlot>,
     );
-    expect(capturedPlot).not.toBeNull();
-    expect(overlayHrefSpy).toHaveBeenCalledWith(
+    const lyr = capturedPlot?._Gx.lyr ?? [];
+    expect(lyr).toHaveLength(3);
+    expect(lyr[0].ypoint).toEqual(new Float64Array(data));
+    expect(lyr[1].ypoint).toBeNull();
+    expect(lyr[2].hcb).toMatchObject({ type: 2000, subsize: 1000 });
+    expect(Plot.prototype.overlay_href).toHaveBeenCalledWith(
       'dat/penny.prm',
       null,
       undefined,
+    );
+  });
+
+  it('detaches plot listeners and canvases on unmount', () => {
+    const added = vi.spyOn(window, 'addEventListener');
+    const removed = vi.spyOn(window, 'removeEventListener');
+    const { container, unmount } = render(<SigPlot />);
+    const div = container.firstElementChild as HTMLDivElement;
+    expect(div.querySelector('canvas')).not.toBeNull();
+    const listeners = added.mock.calls.map(([type, fn]) => [type, fn]);
+    expect(listeners.length).toBeGreaterThan(0);
+
+    unmount();
+
+    const removedListeners = removed.mock.calls.map(([type, fn]) => [type, fn]);
+    for (const listener of listeners) {
+      expect(removedListeners).toContainEqual(listener);
+    }
+    expect(div.childNodes).toHaveLength(0);
+  });
+
+  it('works under StrictMode', () => {
+    const plain = render(<SigPlot />);
+    const canvases = plain.container.querySelectorAll('canvas').length;
+    plain.unmount();
+
+    const { container } = render(
+      <StrictMode>
+        <SigPlot>
+          <PlotCapture />
+          <ArrayLayer data={[1, 2, 3]} />
+        </SigPlot>
+      </StrictMode>,
+    );
+    expect(container.querySelectorAll('canvas')).toHaveLength(canvases);
+    expect(capturedPlot?._Gx.lyr).toHaveLength(1);
+  });
+
+  it('exposes the Plot through ref', () => {
+    const ref = createRef<Plot | null>();
+    const { unmount } = render(<SigPlot ref={ref} />);
+    expect(ref.current).toBeInstanceOf(Plot);
+    unmount();
+    expect(ref.current).toBeNull();
+  });
+
+  it('usePlot throws outside <SigPlot>', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(() => render(<ArrayLayer data={[1]} />)).toThrow(
+      'usePlot must be used within a <SigPlot> component',
     );
   });
 });

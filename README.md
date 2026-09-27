@@ -13,9 +13,11 @@ Provides React components that wrap the [SigPlot](https://github.com/LGSInnovati
 ## Requirements
 
 - React 19+
-- sigplot ^2.0.0
+- sigplot ^3.1.7 (installed automatically)
 
 ## Properties
+
+Options props (`options`, `layerOptions`, `overrides`) and `data` are compared by reference. Keep them stable between renders (module constants, `useMemo`, or state) so unchanged values aren't re-applied on every render.
 
 ### \<SigPlot />
 
@@ -26,12 +28,13 @@ Provides React components that wrap the [SigPlot](https://github.com/LGSInnovati
 |`display`|`string`|inline-block|CSS display type for `div` wrapping SigPlot|
 |`styles`|`CSSProperties`|`undefined`|any other CSS Styles as JS object|
 |`options`|`object`|`{all: true, expand: true, autol: 100, autohide_panbars: true}`|SigPlot `Plot` options|
+|`ref`|`Ref<Plot \| null>`|`undefined`|Receives the underlying sigplot `Plot` instance|
 
 ### \<ArrayLayer />
 
 |Property|Type|Default|Explanation|
 |---|---|---|---|
-|`data`|`number[] \| number[][] \| ArrayBuffer`|`undefined`|Array of values to plot|
+|`data`|`number[] \| TypedArray \| ArrayBuffer \| number[][]`|`undefined`|Values to plot; an array of rows plots a 2-D raster|
 |`options`|`object`|`undefined`|SigPlot data header|
 |`layerOptions`|`object`|`undefined`|SigPlot `Layer` options|
 
@@ -39,66 +42,68 @@ Provides React components that wrap the [SigPlot](https://github.com/LGSInnovati
 
 |Property|Type|Default|Explanation|
 |---|---|---|---|
-|`data`|`number[] \| ArrayBuffer`|`undefined`|Array of values to plot|
-|`options`|`object`|`undefined`|SigPlot `Layer` options|
+|`data`|`number[] \| TypedArray \| ArrayBuffer`|`undefined`|Next chunk of data; each new reference is pushed once|
+|`options`|`object`|`undefined`|SigPlot data header|
 |`layerOptions`|`object`|`undefined`|SigPlot `Layer` options|
 
 ### \<HrefLayer />
 
 |Property|Type|Default|Explanation|
 |---|---|---|---|
-|`href`|`string`|`''`|URL or path to a bluefile or MATLAB file|
-|`onload`|`function`|`null`|Function that will get executed when file is loaded|
+|`href`|`string`|required|URL or path to a bluefile or MATLAB file; changing it replaces the layer|
+|`onload`|`(hcb, layerId) => void`|`null`|Called once the file is loaded|
 |`options`|`object`|`undefined`|SigPlot `Layer` options|
 
 ### \<BlueLayer />
 
 |Property|Type|Default|Explanation|
 |---|---|---|---|
-|`data`|`unknown`|`undefined`|Bluefile header container (HCB)|
-|`options`|`object`|`undefined`|SigPlot data header|
+|`data`|`object`|required|Bluefile header control block (HCB); a new header replaces the layer|
+|`options`|`object`|`undefined`|SigPlot data header, applied when it changes|
 |`layerOptions`|`object`|`undefined`|SigPlot `Layer` options|
 
 ### \<WebsocketLayer />
 
 |Property|Type|Default|Explanation|
 |---|---|---|---|
-|`wsurl`|`string`|`''`|URL to the websocket server|
-|`overrides`|`object`|`undefined`|SigPlot `Layer` overrides|
+|`wsurl`|`string`|required|URL to the websocket server; changing it reconnects|
+|`overrides`|`object`|`undefined`|SigPlot data header overrides, read when the connection opens|
 |`options`|`object`|`undefined`|SigPlot `Layer` options|
 
 ### \<Plugin />
 
 |Property|Type|Default|Explanation|
 |---|---|---|---|
-|`plugin`|`unknown`|required|A sigplot plugin instance|
-|`pluginOptions`|`object`|`undefined`|Plugin options|
+|`plugin`|`PlotPlugin`|required|A sigplot plugin instance|
+|`zorder`|`number`|topmost|Render order among plugins (must be > 0)|
 
-### Hooks
+### Hooks and types
 
 - **`usePlot()`** — Returns the parent `Plot` instance from context. Use this in custom layer or plugin components.
 - **`SigPlotContext`** — The React context providing the `Plot` instance.
+- Types: `Plot`, `PlotLayer`, `PlotPlugin`, `LayerId`, `PlotData`, `PlotOptions`, `DataHeader`, `LayerOptions`, `BlueHeader`, `HrefOnload`, and each component's `*Props`.
 
 ## Usage
 
 ### Basic
 
 ```tsx
-import { SigPlot, ArrayLayer, PipeLayer, HrefLayer } from 'react-sigplot';
+import { useState } from 'react';
+import { ArrayLayer, HrefLayer, PipeLayer, SigPlot } from 'react-sigplot';
+
+const PLOT_OPTIONS = { autol: 1 };
+const PIPE_HEADER = { type: 2000, subsize: 1000 };
 
 function App() {
   const [data, setData] = useState<number[]>([]);
 
   return (
     <div>
-      <SigPlot options={{ autol: 1 }}>
+      <SigPlot options={PLOT_OPTIONS}>
         <ArrayLayer data={data} />
       </SigPlot>
       <SigPlot>
-        <PipeLayer
-          options={{ type: 2000, subsize: 1000 }}
-          data={data}
-        />
+        <PipeLayer options={PIPE_HEADER} data={data} />
       </SigPlot>
       <SigPlot>
         <HrefLayer href="/path/to/file.tmp" />
@@ -108,24 +113,48 @@ function App() {
 }
 ```
 
-### Custom Layer with usePlot
+### Accessing the Plot
+
+```tsx
+import { useRef } from 'react';
+import { type Plot, SigPlot } from 'react-sigplot';
+
+function App() {
+  const plotRef = useRef<Plot | null>(null);
+  return <SigPlot ref={plotRef} />;
+}
+```
+
+### Custom layer with usePlot
+
+Layer IDs are UUID strings, so removing one layer never affects another.
 
 ```tsx
 import { useEffect, useRef } from 'react';
-import { usePlot } from 'react-sigplot';
+import { type LayerId, usePlot } from 'react-sigplot';
 
-function MyCustomLayer({ data }: { data: number[] }) {
+function MyLayer({ data }: { data: number[] }) {
   const plot = usePlot();
-  const layerRef = useRef<number | null>(null);
+  const layer = useRef<LayerId | null>(null);
+  const applied = useRef(data);
 
+  // Create the layer once per plot, from the most recently applied data
   useEffect(() => {
-    layerRef.current = plot.overlay_array(data, {}, {});
+    const id = plot.overlay_array(applied.current);
+    layer.current = id;
     return () => {
-      if (layerRef.current !== null) {
-        plot.remove_layer(layerRef.current);
-      }
+      plot.remove_layer(id);
+      layer.current = null;
     };
-  }, []);
+  }, [plot]);
+
+  // Apply later data changes to the existing layer
+  useEffect(() => {
+    if (layer.current && data !== applied.current) {
+      applied.current = data;
+      plot.reload(layer.current, data);
+    }
+  }, [plot, data]);
 
   return null;
 }
@@ -137,8 +166,9 @@ function MyCustomLayer({ data }: { data: number[] }) {
 npm install
 npm run dev       # Start Vite dev server with example app
 npm test          # Run tests
-npm run build     # Build library (ESM + UMD)
-npm run typecheck # Type check without emitting
+npm run lint      # Lint and format check (Biome)
+npm run typecheck # Type check src, tests, and example
+npm run build     # Build library (ESM + CommonJS + type declarations)
 ```
 
 ## Migrating from 0.x
@@ -155,45 +185,36 @@ class MyLayer extends Layer {
   componentDidMount() {
     this.layer = this.plot.overlay_array(this.props.data);
   }
-  componentDidUpdate(prevProps) {
-    if (this.props.data !== prevProps.data) {
-      this.plot.reload(this.layer, this.props.data);
-    }
-  }
 }
 ```
 
-In 1.x, use the `usePlot()` hook in a functional component instead:
+In 1.x, write a function component that uses the `usePlot()` hook (see [Custom layer with usePlot](#custom-layer-with-useplot)).
 
-```tsx
-// 1.x
-import { useEffect, useRef } from 'react';
-import { usePlot } from 'react-sigplot';
+### Plugin is now a component
 
-function MyLayer({ data }: { data: number[] }) {
-  const plot = usePlot();
-  const layerRef = useRef<number | null>(null);
+The `Plugin` abstract class has been replaced by a `<Plugin plugin={instance} zorder={n} />` component. Pass a sigplot plugin instance instead of subclassing.
 
-  useEffect(() => {
-    layerRef.current = plot.overlay_array(data, {}, {});
-    return () => {
-      if (layerRef.current !== null) plot.remove_layer(layerRef.current);
-    };
-  }, []);
+### Accessing the Plot
 
-  useEffect(() => {
-    if (layerRef.current !== null) plot.reload(layerRef.current, data);
-  }, [data]);
+In 0.x a ref to `<SigPlot>` exposed the class instance, so the plot was at `ref.current.plot`. In 1.x the ref receives the `Plot` directly: `ref.current`.
 
-  return null;
-}
-```
+### sigplot 3.x
+
+react-sigplot now depends on sigplot `^3.1.7`. The old `^2.0.0-rc20` range actually resolved to `2.0.0-rc9`, because npm sorts prerelease tags as strings (`rc9` > `rc20`).
+
+- The `overlay_*` methods return string layer UUIDs instead of numeric indexes, and `reload`/`push` throw if given a number.
+- A file that fails to load is logged instead of shown in an `alert()`.
 
 ### Other changes
 
-- **React 19+ required** — legacy context API (`contextTypes`) is no longer supported by React.
-- **TypeScript** — all components export named prop types (e.g., `ArrayLayerProps`, `SigPlotProps`).
-- **ESM + UMD** — the library is now built with Vite. Import paths are unchanged.
+- **React 19+ required** — legacy context (`contextTypes`) is no longer supported by React, and `prop-types` is no longer a peer dependency.
+- **Required props** — `href` (`HrefLayer`), `wsurl` (`WebsocketLayer`), and `data` (`BlueLayer`) no longer default to empty values.
+- **Layer updates**:
+  - `BlueLayer` replaces its layer when given a new header instead of calling `reload`.
+  - `WebsocketLayer` reconnects only when `wsurl` changes.
+  - A data change sends the header with the same `reload`/`push` call instead of a separate `headermod`.
+- **Packaging** — ESM (`dist/react-sigplot.js`) and CommonJS (`dist/react-sigplot.cjs`) builds with type declarations. The UMD build and `window` global are gone (React 19 ships no UMD build), and the `exports` map blocks deep imports such as `react-sigplot/src/...` and `react-sigplot/dist/react-sigplot.js`.
+- **`WPipeLayer` removed** — it was never exported from the package entry point.
 
 ## Example Preview
 

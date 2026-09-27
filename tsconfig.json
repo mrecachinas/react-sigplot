@@ -1,20 +1,23 @@
 {
   "compilerOptions": {
-    "target": "ES2020",
+    "target": "ES2022",
     "module": "ESNext",
-    "lib": ["ES2020", "DOM", "DOM.Iterable"],
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "jsx": "react-jsx",
     "strict": true,
     "moduleResolution": "bundler",
-    "declaration": true,
-    "declarationDir": "./dist",
-    "emitDeclarationOnly": true,
+    "noEmit": true,
     "skipLibCheck": true,
     "esModuleInterop": true,
     "forceConsistentCasingInFileNames": true,
-    "resolveJsonModule": true,
-    "isolatedModules": true
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true
   },
-  "include": ["src/**/*", "vitest.setup.ts"],
-  "exclude": ["node_modules", "dist"]
+  "include": [
+    "src",
+    "__tests__",
+    "example",
+    "vite.config.ts",
+    "vitest.setup.ts"
+  ]
 }

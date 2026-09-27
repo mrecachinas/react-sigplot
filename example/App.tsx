@@ -1,12 +1,17 @@
 import { useEffect, useState } from 'react';
 import { ArrayLayer, HrefLayer, PipeLayer, SigPlot } from '../src';
 
+// Options are compared by reference, so keep them stable between renders
+const PLOT_OPTIONS = { autol: 1 };
+const RASTER_HEADER = { type: 2000, subsize: 100 };
+const PIPE_HEADER = { type: 2000, subsize: 1000 };
+const HREF = 'http://sigplot.lgsinnovations.com/dat/penny.prm';
+
 export default function App() {
   const [rasterData, setRasterData] = useState<number[]>([]);
   const [rasterData2D, setRasterData2D] = useState<number[][]>([]);
   const [width, setWidth] = useState(300);
   const [height, setHeight] = useState(300);
-  const href = 'http://sigplot.lgsinnovations.com/dat/penny.prm';
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -31,20 +36,17 @@ export default function App() {
 
   return (
     <div>
-      <SigPlot options={{ autol: 1 }} height={height}>
+      <SigPlot options={PLOT_OPTIONS} height={height}>
         <ArrayLayer data={rasterData} />
       </SigPlot>
       <SigPlot>
-        <ArrayLayer
-          options={{ type: 2000, subsize: 100 }}
-          data={rasterData2D}
-        />
+        <ArrayLayer options={RASTER_HEADER} data={rasterData2D} />
       </SigPlot>
       <SigPlot>
-        <PipeLayer options={{ type: 2000, subsize: 1000 }} data={rasterData} />
+        <PipeLayer options={PIPE_HEADER} data={rasterData} />
       </SigPlot>
       <SigPlot width={width}>
-        <HrefLayer href={href} />
+        <HrefLayer href={HREF} />
       </SigPlot>
     </div>
   );

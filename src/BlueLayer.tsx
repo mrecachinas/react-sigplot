@@ -1,55 +1,41 @@
-import { memo, useEffect, useRef } from 'react';
-import { usePlot } from './SigPlotContext';
+import type { BlueHeader, DataHeader, LayerOptions } from './plot.js';
+import { useLayer } from './useLayer.js';
 
 export interface BlueLayerProps {
-  data?: unknown;
-  options?: Record<string, unknown>;
-  layerOptions?: Record<string, unknown>;
+  /** Bluefile header control block. A new header replaces the layer. */
+  data: BlueHeader;
+  /** Data header overrides, applied when they change. */
+  options?: DataHeader;
+  /** Layer settings (e.g. `{ layerType: '2D' }`). */
+  layerOptions?: LayerOptions;
 }
 
 /**
- * BlueLayer wrapper for sigplot Bluefile format
+ * Bluefile data, wrapping `sigplot.Plot.overlay_bluefile`.
  *
  *   <SigPlot>
  *     <BlueLayer data={hcb} />
  *   </SigPlot>
  */
-function BlueLayer({ data, options, layerOptions }: BlueLayerProps) {
-  const plot = usePlot();
-  const layerRef = useRef<number | null>(null);
-  const prevDataRef = useRef(data);
-  const prevOptionsRef = useRef(options);
-  const prevLayerOptionsRef = useRef(layerOptions);
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: mount-only effect
-  useEffect(() => {
-    layerRef.current = plot.overlay_bluefile(data, layerOptions);
-    return () => {
-      if (layerRef.current !== null) {
-        plot.remove_layer(layerRef.current);
-      }
-    };
-  }, []);
-
-  useEffect(() => {
-    if (layerRef.current === null) return;
-
-    if (data !== prevDataRef.current) {
-      plot.reload(layerRef.current, data as number[], options);
-    }
-    if (options !== prevOptionsRef.current) {
-      plot.headermod(layerRef.current, options);
-    }
-    if (layerOptions !== prevLayerOptionsRef.current && layerOptions != null) {
-      plot.get_layer(layerRef.current).change_settings(layerOptions);
-    }
-
-    prevDataRef.current = data;
-    prevOptionsRef.current = options;
-    prevLayerOptionsRef.current = layerOptions;
-  }, [data, options, layerOptions, plot]);
-
+export default function BlueLayer({
+  data,
+  options,
+  layerOptions,
+}: BlueLayerProps) {
+  useLayer(
+    { data, options, layerOptions },
+    {
+      recreateOn: 'data',
+      create: (plot, p) => plot.overlay_bluefile(p.data, p.layerOptions),
+      update: (plot, [id], p, prev) => {
+        if (p.options !== prev.options && p.options) {
+          plot.headermod(id, p.options);
+        }
+        if (p.layerOptions !== prev.layerOptions && p.layerOptions) {
+          plot.get_layer(id)?.change_settings(p.layerOptions);
+        }
+      },
+    },
+  );
   return null;
 }
-
-export default memo(BlueLayer);

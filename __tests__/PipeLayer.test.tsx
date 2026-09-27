@@ -1,131 +1,115 @@
-import { render } from '@testing-library/react';
-import { Plot } from 'sigplot';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import PipeLayer from '../src/PipeLayer';
-import { SigPlotContext } from '../src/SigPlotContext';
+import { ArrayLayer, PipeLayer } from '../src';
+import { Plot } from '../src/plot';
+import { createPlot, range, renderWithPlot } from './helpers';
+
+const header = { type: 2000, subsize: 1000 };
 
 describe('<PipeLayer />', () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it('modifies the header on options prop change', () => {
-    const element = document.createElement('div');
-    const plot = new Plot(element, {});
-
-    const headermodSpy = vi.spyOn(Plot.prototype, 'headermod');
-
-    const data: number[] = [];
-    const options = { framesize: 1000, type: 2000, subsize: 1000 };
-    const { rerender } = render(
-      <SigPlotContext.Provider value={plot}>
-        <PipeLayer data={data} options={options} />
-      </SigPlotContext.Provider>,
-    );
-
+  it('overlays a pipe with the header and removes it on unmount', () => {
+    const plot = createPlot();
+    const { unmount } = renderWithPlot(plot, <PipeLayer options={header} />);
     expect(plot._Gx.lyr).toHaveLength(1);
-
-    headermodSpy.mockClear();
-
-    const newOptions = { framesize: 2000 };
-    rerender(
-      <SigPlotContext.Provider value={plot}>
-        <PipeLayer data={data} options={newOptions} />
-      </SigPlotContext.Provider>,
-    );
-
-    expect(headermodSpy).toHaveBeenCalledTimes(1);
+    expect(plot._Gx.lyr[0].hcb).toMatchObject(header);
+    unmount();
+    expect(plot._Gx.lyr).toHaveLength(0);
   });
 
-  it('modifies settings on layerOptions prop change', () => {
-    const element = document.createElement('div');
-    const plot = new Plot(element, {});
-
-    const data: number[] = [];
-    const layerOptions = { drawmode: 'scrolling' };
-    const options = { framesize: 1000, type: 2000, subsize: 1000 };
-    const { rerender } = render(
-      <SigPlotContext.Provider value={plot}>
-        <PipeLayer data={data} options={options} layerOptions={layerOptions} />
-      </SigPlotContext.Provider>,
+  it.each([
+    ['number[]', [1, 2, 3]],
+    ['Float32Array', new Float32Array([1, 2, 3])],
+    ['ArrayBuffer', new Float64Array([1, 2, 3]).buffer],
+  ])('pushes initial %s data on mount', (_, data) => {
+    const plot = createPlot();
+    const push = vi.spyOn(Plot.prototype, 'push');
+    renderWithPlot(
+      plot,
+      <PipeLayer
+        data={data}
+        options={{ type: 1000 }}
+        layerOptions={{ framesize: 3 }}
+      />,
     );
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(push.mock.calls[0][1]).toBe(data);
+  });
 
-    expect(plot._Gx.lyr).toHaveLength(1);
-    expect(plot._Gx.lyr[0].drawmode).toBe(layerOptions.drawmode);
+  it('does not push empty initial data', () => {
+    const plot = createPlot();
+    const push = vi.spyOn(Plot.prototype, 'push');
+    renderWithPlot(plot, <PipeLayer data={[]} options={header} />);
+    expect(push).not.toHaveBeenCalled();
+  });
 
-    const newLayerOptions = { drawmode: 'righttoleft' };
+  it('pushes each new data reference once, without an unchanged header', () => {
+    const plot = createPlot();
+    const push = vi.spyOn(Plot.prototype, 'push');
+    const headermod = vi.spyOn(Plot.prototype, 'headermod');
+    const { rerender } = renderWithPlot(plot, <PipeLayer options={header} />);
+
+    const data = range(1000);
+    rerender(<PipeLayer data={data} options={header} />);
+    rerender(<PipeLayer data={data} options={header} />);
+
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(push.mock.calls[0][2]).toBeUndefined();
+    expect(headermod).not.toHaveBeenCalled();
+  });
+
+  it('sends a changed header with the data push instead of a separate headermod', () => {
+    const plot = createPlot();
+    const push = vi.spyOn(Plot.prototype, 'push');
+    const headermod = vi.spyOn(Plot.prototype, 'headermod');
+    const { rerender } = renderWithPlot(plot, <PipeLayer options={header} />);
+    rerender(<PipeLayer data={range(1000)} options={{ ...header }} />);
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(push.mock.calls[0][2]).toEqual(header);
+    expect(headermod).not.toHaveBeenCalled();
+  });
+
+  it('headermods when only options change', () => {
+    const plot = createPlot();
+    const headermod = vi.spyOn(Plot.prototype, 'headermod');
+    const data = range(1000);
+    const { rerender } = renderWithPlot(
+      plot,
+      <PipeLayer data={data} options={header} />,
+    );
+    rerender(<PipeLayer data={data} options={{ ...header, xdelta: 2 }} />);
+    expect(headermod).toHaveBeenCalledTimes(1);
+  });
+
+  it('changes layer settings when layerOptions change', () => {
+    const plot = createPlot();
+    const { rerender } = renderWithPlot(
+      plot,
+      <PipeLayer options={header} layerOptions={{ drawmode: 'scrolling' }} />,
+    );
+    expect(plot._Gx.lyr[0].drawmode).toBe('scrolling');
     rerender(
-      <SigPlotContext.Provider value={plot}>
+      <PipeLayer options={header} layerOptions={{ drawmode: 'righttoleft' }} />,
+    );
+    expect(plot._Gx.lyr[0].drawmode).toBe('righttoleft');
+  });
+
+  it('streams with inline options when it is not the first layer', () => {
+    const plot = createPlot();
+    const tree = (data: number[]) => (
+      <>
+        <ArrayLayer data={[1, 2, 3]} />
         <PipeLayer
           data={data}
-          options={options}
-          layerOptions={newLayerOptions}
+          options={{ type: 1000 }}
+          layerOptions={{ framesize: 2 }}
         />
-      </SigPlotContext.Provider>,
+      </>
     );
-
-    expect(plot._Gx.lyr[0].drawmode).toBe(newLayerOptions.drawmode);
-  });
-
-  it('pushes new data to plot on data prop change', () => {
-    const element = document.createElement('div');
-    const plot = new Plot(element, {});
-
-    const twoDimensionalData: number[] = [];
-    const options = { framesize: 1000, type: 2000, subsize: 1000 };
-    const { rerender } = render(
-      <SigPlotContext.Provider value={plot}>
-        <PipeLayer data={twoDimensionalData} options={options} />
-      </SigPlotContext.Provider>,
-    );
-
-    expect(plot._Gx.lyr).toHaveLength(1);
-    expect(plot._Gx.lyr[0].hcb.subsize).toBe(1000);
-    expect(plot._Gx.lyr[0].hcb.type).toBe(2000);
-
-    const random: number[] = [];
-    for (let i = 0; i <= 1000; i += 1) {
-      random.push(i * 10);
-    }
-    rerender(
-      <SigPlotContext.Provider value={plot}>
-        <PipeLayer data={random} options={options} />
-      </SigPlotContext.Provider>,
-    );
-
-    expect(plot._Gx.lyr).toHaveLength(1);
-    expect(plot._Gx.lyr[0].hcb.subsize).toBe(1000);
-    expect(plot._Gx.lyr[0].hcb.type).toBe(2000);
-  });
-
-  it("doesn't replot the same data on data prop change", () => {
-    const element = document.createElement('div');
-    const plot = new Plot(element, {});
-
-    const pushSpy = vi.spyOn(Plot.prototype, 'push');
-
-    const random: number[] = [];
-    for (let i = 0; i <= 1000; i += 1) {
-      random.push(i * 10);
-    }
-
-    const options = { framesize: 1000, type: 2000, subsize: 1000 };
-    const { rerender } = render(
-      <SigPlotContext.Provider value={plot}>
-        <PipeLayer data={random} options={options} />
-      </SigPlotContext.Provider>,
-    );
-
-    expect(plot._Gx.lyr).toHaveLength(1);
-    const pushCountAfterMount = pushSpy.mock.calls.length;
-
-    // Same reference, should not push again
-    rerender(
-      <SigPlotContext.Provider value={plot}>
-        <PipeLayer data={random} options={options} />
-      </SigPlotContext.Provider>,
-    );
-
-    expect(pushSpy.mock.calls.length).toBe(pushCountAfterMount);
+    const { rerender } = renderWithPlot(plot, tree([1, 2]));
+    expect(() => rerender(tree([3, 4]))).not.toThrow();
+    expect(plot._Gx.lyr).toHaveLength(2);
   });
 });

@@ -1,65 +1,56 @@
-import { memo, useEffect, useRef } from 'react';
-import { usePlot } from './SigPlotContext';
+import type { DataHeader, LayerOptions, PlotData } from './plot.js';
+import { useLayer } from './useLayer.js';
 
 export interface PipeLayerProps {
-  data?: number[] | ArrayBuffer;
-  options?: Record<string, unknown>;
-  layerOptions?: Record<string, unknown>;
+  /** The next chunk of data to push; each new reference is pushed once. */
+  data?: PlotData;
+  /** Data header (e.g. `{ type: 2000, subsize: 1000 }`). */
+  options?: DataHeader;
+  /** Layer settings (e.g. `{ framesize: 1000, drawmode: 'scrolling' }`). */
+  layerOptions?: LayerOptions;
+}
+
+function hasData(data: PlotData | undefined): data is PlotData {
+  if (data == null) return false;
+  return data instanceof ArrayBuffer ? data.byteLength > 0 : data.length > 0;
 }
 
 /**
- * Wrapper around sigplot.Plot.overlay_pipe
- *
- * For streaming 1-D plots or 2-D raster waterfall plots.
+ * Streaming 1-D plots or 2-D raster waterfalls, wrapping
+ * `sigplot.Plot.overlay_pipe`.
  *
  *   <SigPlot>
  *     <PipeLayer options={options} data={data} />
  *   </SigPlot>
  */
-function PipeLayer({ data, options, layerOptions }: PipeLayerProps) {
-  const plot = usePlot();
-  const layerRef = useRef<number | null>(null);
-  const prevDataRef = useRef(data);
-  const prevOptionsRef = useRef(options);
-  const prevLayerOptionsRef = useRef(layerOptions);
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: mount-only effect
-  useEffect(() => {
-    layerRef.current = plot.overlay_pipe(options, layerOptions);
-
-    if (
-      data !== undefined &&
-      (Array.isArray(data) ? data.length > 0 : data instanceof ArrayBuffer)
-    ) {
-      plot.push(layerRef.current, data);
-    }
-
-    return () => {
-      if (layerRef.current !== null) {
-        plot.remove_layer(layerRef.current);
-      }
-    };
-  }, []);
-
-  useEffect(() => {
-    if (layerRef.current === null) return;
-
-    if (data && data !== prevDataRef.current) {
-      plot.push(layerRef.current, data, options);
-    }
-    if (options !== prevOptionsRef.current) {
-      plot.headermod(layerRef.current, options);
-    }
-    if (layerOptions !== prevLayerOptionsRef.current && layerOptions != null) {
-      plot.get_layer(layerRef.current).change_settings(layerOptions);
-    }
-
-    prevDataRef.current = data;
-    prevOptionsRef.current = options;
-    prevLayerOptionsRef.current = layerOptions;
-  }, [data, options, layerOptions, plot]);
-
+export default function PipeLayer({
+  data,
+  options,
+  layerOptions,
+}: PipeLayerProps) {
+  useLayer(
+    { data, options, layerOptions },
+    {
+      create: (plot, p) => {
+        const id = plot.overlay_pipe(p.options, p.layerOptions);
+        if (hasData(p.data)) {
+          plot.push(id, p.data);
+        }
+        return id;
+      },
+      update: (plot, [id], p, prev) => {
+        const header = p.options !== prev.options ? p.options : undefined;
+        if (p.data !== prev.data && hasData(p.data)) {
+          // push applies the header itself; only pass it when it changed
+          plot.push(id, p.data, header);
+        } else if (header) {
+          plot.headermod(id, header);
+        }
+        if (p.layerOptions !== prev.layerOptions && p.layerOptions) {
+          plot.get_layer(id)?.change_settings(p.layerOptions);
+        }
+      },
+    },
+  );
   return null;
 }
-
-export default memo(PipeLayer);

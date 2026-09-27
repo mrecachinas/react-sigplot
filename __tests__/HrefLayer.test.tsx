@@ -1,105 +1,96 @@
-import { render } from '@testing-library/react';
-import { Plot } from 'sigplot';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import HrefLayer from '../src/HrefLayer';
-import { SigPlotContext } from '../src/SigPlotContext';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ArrayLayer, HrefLayer, type PlotLayer } from '../src';
+import { Plot } from '../src/plot';
+import { createPlot, renderWithPlot } from './helpers';
 
 describe('<HrefLayer />', () => {
+  let nextId = 0;
+
+  beforeEach(() => {
+    nextId = 0;
+    // Avoid real network requests; sigplot returns the layer UUID synchronously
+    vi.spyOn(Plot.prototype, 'overlay_href').mockImplementation(
+      () => `href-${nextId++}`,
+    );
+  });
+
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it('reloads plot on href prop change', () => {
-    const element = document.createElement('div');
-    const plot = new Plot(element, {});
-
-    const deoverlaySpy = vi.spyOn(Plot.prototype, 'deoverlay');
-    const overlayHrefSpy = vi
-      .spyOn(Plot.prototype, 'overlay_href')
-      .mockReturnValue(0);
-
-    const hrefOne = '';
-    const { rerender } = render(
-      <SigPlotContext.Provider value={plot}>
-        <HrefLayer href={hrefOne} />
-      </SigPlotContext.Provider>,
+  it('overlays the href with onload and options', () => {
+    const plot = createPlot();
+    const onload = vi.fn();
+    const options = { name: 'penny' };
+    renderWithPlot(
+      plot,
+      <HrefLayer href="dat/penny.prm" onload={onload} options={options} />,
     );
-
-    expect(deoverlaySpy).toHaveBeenCalledTimes(0);
-    expect(overlayHrefSpy).toHaveBeenCalledTimes(1);
-    expect(overlayHrefSpy.mock.calls[0][0]).toBe(hrefOne);
-
-    const hrefTwo = 'dat/penny.prm';
-    rerender(
-      <SigPlotContext.Provider value={plot}>
-        <HrefLayer href={hrefTwo} />
-      </SigPlotContext.Provider>,
+    expect(plot.overlay_href).toHaveBeenCalledWith(
+      'dat/penny.prm',
+      onload,
+      options,
     );
-
-    expect(deoverlaySpy).toHaveBeenCalledTimes(1);
-    expect(overlayHrefSpy).toHaveBeenCalledTimes(2);
-    expect(overlayHrefSpy.mock.calls[1][0]).toBe(hrefTwo);
   });
 
-  it("doesn't do anything when props change, but stay the same", () => {
-    const element = document.createElement('div');
-    const plot = new Plot(element, {});
+  it('replaces only its own layer when href changes', () => {
+    const plot = createPlot();
+    const removeLayer = vi.spyOn(Plot.prototype, 'remove_layer');
+    const deoverlay = vi.spyOn(Plot.prototype, 'deoverlay');
+    const tree = (href: string) => (
+      <>
+        <ArrayLayer data={[1, 2, 3]} />
+        <HrefLayer href={href} />
+      </>
+    );
+    const { rerender } = renderWithPlot(plot, tree('a.tmp'));
+    rerender(tree('b.tmp'));
 
-    const deoverlaySpy = vi.spyOn(Plot.prototype, 'deoverlay');
-    const overlayHrefSpy = vi
-      .spyOn(Plot.prototype, 'overlay_href')
-      .mockReturnValue(0);
+    expect(removeLayer).toHaveBeenCalledTimes(1);
+    expect(removeLayer).toHaveBeenCalledWith('href-0');
+    expect(deoverlay).not.toHaveBeenCalled();
+    expect(plot.overlay_href).toHaveBeenLastCalledWith(
+      'b.tmp',
+      null,
+      undefined,
+    );
+    expect(plot._Gx.lyr).toHaveLength(1);
+  });
 
-    const hrefOne = 'dat/penny.prm';
+  it('does nothing when props are unchanged', () => {
+    const plot = createPlot();
+    const removeLayer = vi.spyOn(Plot.prototype, 'remove_layer');
     const options = {};
-    const { rerender } = render(
-      <SigPlotContext.Provider value={plot}>
-        <HrefLayer href={hrefOne} options={options} />
-      </SigPlotContext.Provider>,
+    const { rerender } = renderWithPlot(
+      plot,
+      <HrefLayer href="a.tmp" options={options} />,
     );
-
-    expect(deoverlaySpy).toHaveBeenCalledTimes(0);
-    expect(overlayHrefSpy).toHaveBeenCalledTimes(1);
-
-    rerender(
-      <SigPlotContext.Provider value={plot}>
-        <HrefLayer href={hrefOne} options={options} />
-      </SigPlotContext.Provider>,
-    );
-
-    expect(deoverlaySpy).toHaveBeenCalledTimes(0);
-    expect(overlayHrefSpy).toHaveBeenCalledTimes(1);
+    rerender(<HrefLayer href="a.tmp" options={options} />);
+    expect(plot.overlay_href).toHaveBeenCalledTimes(1);
+    expect(removeLayer).not.toHaveBeenCalled();
   });
 
-  it('changes settings on options prop change', () => {
-    const element = document.createElement('div');
-    const plot = new Plot(element, {});
+  it('changes layer settings when options change', () => {
+    const plot = createPlot();
+    const layer = { change_settings: vi.fn() } as PlotLayer;
+    const getLayer = vi
+      .spyOn(Plot.prototype, 'get_layer')
+      .mockReturnValue(layer);
+    const { rerender } = renderWithPlot(plot, <HrefLayer href="a.tmp" />);
+    rerender(<HrefLayer href="a.tmp" options={{ drawmode: 'righttoleft' }} />);
+    expect(getLayer).toHaveBeenCalledWith('href-0');
+    expect(layer.change_settings).toHaveBeenCalledWith({
+      drawmode: 'righttoleft',
+    });
+    expect(plot.overlay_href).toHaveBeenCalledTimes(1);
+  });
 
-    const overlayHrefSpy = vi
-      .spyOn(Plot.prototype, 'overlay_href')
-      .mockReturnValue(0);
-
-    const hrefOne = '';
-    const { rerender } = render(
-      <SigPlotContext.Provider value={plot}>
-        <HrefLayer href={hrefOne} />
-      </SigPlotContext.Provider>,
-    );
-
-    expect(overlayHrefSpy).toHaveBeenCalledTimes(1);
-
-    // When we change options and the layer exists, change_settings is called.
-    // With empty href the layer may not be fully loaded, so we verify the
-    // overlay_href call was correct and that the component doesn't crash
-    // when options change.
-    const options = { drawmode: 'righttoleft' };
-    rerender(
-      <SigPlotContext.Provider value={plot}>
-        <HrefLayer href={hrefOne} options={options} />
-      </SigPlotContext.Provider>,
-    );
-
-    // Href didn't change, so no additional overlay_href call
-    expect(overlayHrefSpy).toHaveBeenCalledTimes(1);
+  it('removes every layer it created on unmount', () => {
+    vi.mocked(Plot.prototype.overlay_href).mockReturnValue(['a', 'b']);
+    const plot = createPlot();
+    const removeLayer = vi.spyOn(Plot.prototype, 'remove_layer');
+    const { unmount } = renderWithPlot(plot, <HrefLayer href="a.tmp|b.tmp" />);
+    unmount();
+    expect(removeLayer.mock.calls).toEqual([['a'], ['b']]);
   });
 });

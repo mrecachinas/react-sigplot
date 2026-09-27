@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import type { Plot } from 'sigplot';
+import type { Plot } from './plot.js';
 
 export const SigPlotContext = createContext<Plot | null>(null);
 
