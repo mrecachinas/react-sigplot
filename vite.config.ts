@@ -18,7 +18,11 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./vitest.setup.ts'],
     // Node's built-in localStorage (Node 22.4+) conflicts with jsdom's and
-    // warns on every worker; let jsdom provide it
-    execArgv: ['--no-experimental-webstorage'],
+    // warns on every worker; let jsdom provide it. Older Node rejects the flag.
+    execArgv: process.allowedNodeEnvironmentFlags.has(
+      '--experimental-webstorage',
+    )
+      ? ['--no-experimental-webstorage']
+      : [],
   },
 });
