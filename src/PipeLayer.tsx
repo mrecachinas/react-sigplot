@@ -39,12 +39,12 @@ export default function PipeLayer({
         return id;
       },
       update: (plot, [id], p, prev) => {
-        const header = p.options !== prev.options ? p.options : undefined;
         if (p.data !== prev.data && hasData(p.data)) {
-          // push applies the header itself; only pass it when it changed
-          plot.push(id, p.data, header);
-        } else if (header) {
-          plot.headermod(id, header);
+          // Send the header with every push, as 0.x did: sigplot autoscales
+          // on header-bearing pushes, so omitting it freezes the Y axis
+          plot.push(id, p.data, p.options);
+        } else if (p.options !== prev.options && p.options) {
+          plot.headermod(id, p.options);
         }
         if (p.layerOptions !== prev.layerOptions && p.layerOptions) {
           plot.get_layer(id)?.change_settings(p.layerOptions);

@@ -190,6 +190,10 @@ class MyLayer extends Layer {
 
 In 1.x, write a function component that uses the `usePlot()` hook (see [Custom layer with usePlot](#custom-layer-with-useplot)).
 
+### Children no longer receive a `plot` prop
+
+0.x cloned every child of `<SigPlot>` with an injected `plot` prop. 1.x provides the plot through context instead, so components that read `props.plot` should call `usePlot()`.
+
 ### Plugin is now a component
 
 The `Plugin` abstract class has been replaced by a `<Plugin plugin={instance} zorder={n} />` component. Pass a sigplot plugin instance instead of subclassing.

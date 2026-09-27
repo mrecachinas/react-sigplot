@@ -45,7 +45,9 @@ describe('<PipeLayer />', () => {
     expect(push).not.toHaveBeenCalled();
   });
 
-  it('pushes each new data reference once, without an unchanged header', () => {
+  // sigplot only re-autoscales a 1-D pipe on pushes that carry a header, so
+  // omitting an unchanged header would freeze the Y axis (0.x sent it too)
+  it('pushes each new data reference once, with the header', () => {
     const plot = createPlot();
     const push = vi.spyOn(Plot.prototype, 'push');
     const headermod = vi.spyOn(Plot.prototype, 'headermod');
@@ -56,7 +58,7 @@ describe('<PipeLayer />', () => {
     rerender(<PipeLayer data={data} options={header} />);
 
     expect(push).toHaveBeenCalledTimes(1);
-    expect(push.mock.calls[0][2]).toBeUndefined();
+    expect(push.mock.calls[0][2]).toBe(header);
     expect(headermod).not.toHaveBeenCalled();
   });
 
@@ -65,9 +67,10 @@ describe('<PipeLayer />', () => {
     const push = vi.spyOn(Plot.prototype, 'push');
     const headermod = vi.spyOn(Plot.prototype, 'headermod');
     const { rerender } = renderWithPlot(plot, <PipeLayer options={header} />);
-    rerender(<PipeLayer data={range(1000)} options={{ ...header }} />);
+    const next = { ...header, xdelta: 2 };
+    rerender(<PipeLayer data={range(1000)} options={next} />);
     expect(push).toHaveBeenCalledTimes(1);
-    expect(push.mock.calls[0][2]).toEqual(header);
+    expect(push.mock.calls[0][2]).toBe(next);
     expect(headermod).not.toHaveBeenCalled();
   });
 
