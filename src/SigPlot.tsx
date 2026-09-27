@@ -4,6 +4,7 @@ import {
   type Ref,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
@@ -65,17 +66,22 @@ export default function SigPlot({
     };
   }, []);
 
-  useEffect(() => {
+  // Resize before paint. checkresize() clears the canvas and redraws on the
+  // next animation frame, which still precedes this paint; from a passive
+  // effect the browser can paint the resized container first, which flickers.
+  useLayoutEffect(() => {
     if (!plot) return;
     const prev = applied.current;
-    applied.current = { height, width, options };
-    if (height !== prev.height || width !== prev.width) {
-      plot.checkresize();
-    }
-    if (options !== prev.options) {
-      plot.change_settings(options);
-    }
-  }, [plot, height, width, options]);
+    if (height === prev.height && width === prev.width) return;
+    applied.current = { ...prev, height, width };
+    plot.checkresize();
+  }, [plot, height, width]);
+
+  useEffect(() => {
+    if (!plot || options === applied.current.options) return;
+    applied.current = { ...applied.current, options };
+    plot.change_settings(options);
+  }, [plot, options]);
 
   return (
     <div style={{ height, width, display, ...styles }} ref={elementRef}>

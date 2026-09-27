@@ -1,5 +1,5 @@
 import { render } from '@testing-library/react';
-import { createRef, StrictMode } from 'react';
+import { createRef, StrictMode, useLayoutEffect } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ArrayLayer, HrefLayer, PipeLayer, SigPlot, usePlot } from '../src';
 import { Plot } from '../src/plot';
@@ -92,6 +92,29 @@ describe('<SigPlot />', () => {
 
     rerender(<SigPlot height={200} width={100} />);
     expect(checkresize).toHaveBeenCalledTimes(2);
+  });
+
+  it('resizes the canvas before the browser paints', () => {
+    const checkresize = vi.spyOn(Plot.prototype, 'checkresize');
+    let callsAtLayout = -1;
+    // Layout effects run in tree order before paint; a passive resize would
+    // not have happened yet when this sibling's layout effect runs
+    function AfterSigPlot() {
+      useLayoutEffect(() => {
+        callsAtLayout = checkresize.mock.calls.length;
+      });
+      return null;
+    }
+    const tree = (height: number) => (
+      <>
+        <SigPlot height={height} />
+        <AfterSigPlot />
+      </>
+    );
+    const { rerender } = render(tree(300));
+    checkresize.mockClear();
+    rerender(tree(200));
+    expect(callsAtLayout).toBe(1);
   });
 
   it('applies changed plot options', () => {
