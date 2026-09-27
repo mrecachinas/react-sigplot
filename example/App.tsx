@@ -5,7 +5,7 @@ import { ArrayLayer, HrefLayer, PipeLayer, SigPlot } from '../src';
 const PLOT_OPTIONS = { autol: 1 };
 const RASTER_HEADER = { type: 2000, subsize: 100 };
 const PIPE_HEADER = { type: 2000, subsize: 1000 };
-const HREF = 'http://sigplot.lgsinnovations.com/dat/penny.prm';
+const HREF = 'https://sigplot.lgsinnovations.com/dat/penny.prm';
 
 export default function App() {
   const [rasterData, setRasterData] = useState<number[]>([]);
