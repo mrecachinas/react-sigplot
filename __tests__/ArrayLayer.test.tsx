@@ -63,6 +63,29 @@ describe('<ArrayLayer />', () => {
     expect(plot._Gx.lyr[0].hcb.xdelta).toBe(2);
   });
 
+  it('targets the right header after a multi-trace overlay', () => {
+    const plot = createPlot();
+    const rows = [
+      [1, 2],
+      [3, 4],
+    ];
+    const tree = (data: number[]) => (
+      <>
+        <ArrayLayer data={rows} layerOptions={{ layerType: '1D' }} />
+        <ArrayLayer data={data} />
+      </>
+    );
+    const { rerender, unmount } = renderWithPlot(plot, tree([10, 11]));
+    rerender(tree([20, 21]));
+    expect(plot._Gx.lyr.map((l) => l.hcb.dview)).toEqual([
+      new Float32Array([1, 2, 3, 4]),
+      new Float32Array([1, 2, 3, 4]),
+      new Float32Array([20, 21]),
+    ]);
+    unmount();
+    expect(plot._Gx.lyr).toHaveLength(0);
+  });
+
   it('headermods when only options change', () => {
     const plot = createPlot();
     const reload = vi.spyOn(Plot.prototype, 'reload');

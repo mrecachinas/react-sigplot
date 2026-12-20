@@ -75,14 +75,23 @@ export interface Plot {
   ): void;
   headermod(layer: LayerId, hdrmod: DataHeader): void;
   get_layer(layer: LayerId): PlotLayer | null;
+  /** @internal sigplot uses this for both trace and header lookups. */
+  get_lyrn(layer: LayerId): number;
   remove_layer(layer: LayerId): void;
   deoverlay(layer?: LayerId | number): void;
   add_plugin(plugin: PlotPlugin, zorder?: number): void;
   remove_plugin(plugin: PlotPlugin): void;
   addListener(what: string, callback: (event: Event) => void): void;
   removeListener(what: string, callback: (event: Event) => void): void;
-  /** @internal sigplot's internal graphics state; used by tests only. */
+  /** @internal sigplot's internal graphics state. */
   _Gx: {
+    HCB_UUID: Record<
+      LayerId,
+      | (BlueHeader & {
+          createArray?(data: ArrayBuffer): ArrayLike<number>;
+        })
+      | null
+    >;
     lyr: Array<
       PlotLayer & {
         hcb: Record<string, unknown>;
@@ -101,7 +110,25 @@ export interface PlotConstructor {
   readonly prototype: Plot;
 }
 
-export const Plot = sigplot.Plot as PlotConstructor;
+const NativePlot = sigplot.Plot as PlotConstructor;
+
+// Keep sigplot 3.x compatibility fixes local to plots created by this wrapper.
+export const Plot: PlotConstructor = class extends NativePlot {
+  get_lyrn(id: LayerId) {
+    const index = super.get_lyrn(id);
+    const { HCB_UUID, lyr } = this._Gx;
+    const header = HCB_UUID[id];
+    // A single header may expand into several traces. remove_layer deletes
+    // the registration first and needs the original header index instead.
+    if (!header || lyr[index]?.hcb === header) return index;
+    return lyr.findIndex((layer) => layer.hcb === header);
+  }
+
+  headermod(id: LayerId, header: DataHeader) {
+    // Native headermod also calls change_settings on every sibling.
+    this.push(id, [], header);
+  }
+};
 
 const mx = sigplot.mx as { _ctx?: CanvasRenderingContext2D } | undefined;
 
