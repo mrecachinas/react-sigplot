@@ -5,17 +5,45 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>react-sigplot example</title>
     <style>
-      html, body {
-        height: 100%;
-        margin: 0;
-      }
       body {
+        color-scheme: dark;
+        margin: 0;
         background: #333;
-        display: flex;
-        justify-content: center;
-        align-items: center;
-        font-family: 'Helvetica Neue', sans-serif;
+        color: #eee;
+        font: 1rem/1.5 system-ui, sans-serif;
       }
+      main {
+        max-width: 1300px;
+        margin: auto;
+        padding: clamp(10px, 2vw, 28px);
+      }
+      header, .plots, .controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+      header {
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 24px;
+      }
+      h1 { font-size: 1.5rem; margin: 0; }
+      .plots { justify-content: center; align-items: start; }
+      .plots > div { max-width: 100%; }
+      section { width: min(350px, 100%); }
+      .controls { align-items: end; margin-top: 12px; }
+      label { display: grid; gap: 4px; }
+      input, select, button {
+        box-sizing: border-box;
+        min-height: 44px;
+        padding: 6px 10px;
+        font: inherit;
+        border: 1px solid #999;
+        border-radius: 5px;
+      }
+      input { width: 5.5rem; }
+      button:enabled { cursor: pointer; }
+      :focus-visible { outline: 3px solid #90d4ff; outline-offset: 2px; }
     </style>
   </head>
   <body>

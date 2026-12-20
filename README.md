@@ -235,6 +235,11 @@ function MyLayer({ data }: { data: number[] }) {
 
 ## Development
 
+The demo uses a local penny image. Pause or resume the live plots with the
+button above them. To annotate without dragging, choose **Add box**, edit the
+coordinates and dimensions, and choose **Apply**. With reduced motion enabled,
+the demo starts paused.
+
 ```bash
 npm install
 npm run dev       # Start Vite dev server with example app
