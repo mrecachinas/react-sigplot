@@ -1,7 +1,8 @@
+import sigplot from 'sigplot';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ArrayLayer, HrefLayer, type PlotLayer } from '../src';
+import { ArrayLayer, type BlueHeader, HrefLayer, type PlotLayer } from '../src';
 import { Plot } from '../src/plot';
-import { createPlot, renderWithPlot } from './helpers';
+import { blueHeader, createPlot, renderWithPlot } from './helpers';
 
 describe('<HrefLayer />', () => {
   let nextId = 0;
@@ -28,9 +29,12 @@ describe('<HrefLayer />', () => {
     );
     expect(plot.overlay_href).toHaveBeenCalledWith(
       'dat/penny.prm',
-      onload,
+      expect.any(Function),
       options,
     );
+    const header = blueHeader([1]);
+    vi.mocked(plot.overlay_href).mock.calls[0][1]?.(header, 'href-0');
+    expect(onload).toHaveBeenCalledWith(header, 'href-0');
   });
 
   it('replaces only its own layer when href changes', () => {
@@ -51,8 +55,8 @@ describe('<HrefLayer />', () => {
     expect(deoverlay).not.toHaveBeenCalled();
     expect(plot.overlay_href).toHaveBeenLastCalledWith(
       'b.tmp',
-      null,
-      undefined,
+      expect.any(Function),
+      {},
     );
     expect(plot._Gx.lyr).toHaveLength(1);
   });
@@ -92,5 +96,56 @@ describe('<HrefLayer />', () => {
     const { unmount } = renderWithPlot(plot, <HrefLayer href="a.tmp|b.tmp" />);
     unmount();
     expect(removeLayer.mock.calls).toEqual([['a'], ['b']]);
+  });
+});
+
+describe('delayed file reads', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it.each([
+    'bluefile',
+    'matfile',
+  ] as const)('owns the actual %s layer until cleanup', (kind) => {
+    const readers = sigplot[kind] as Record<
+      string,
+      {
+        prototype: {
+          read_http(url: string, complete: (file: BlueHeader) => void): void;
+        };
+      }
+    >;
+    const reader =
+      readers[kind === 'matfile' ? 'MatFileReader' : 'BlueFileReader'];
+    const read = vi
+      .spyOn(reader.prototype, 'read_http')
+      .mockImplementation(() => {});
+    const plot = createPlot();
+    const first = vi.fn();
+    const latest = vi.fn();
+    const ext = kind === 'matfile' ? 'mat' : 'tmp';
+    const tree = (file: string, color: string, onload: () => void) => (
+      <HrefLayer
+        href={`${file}.${ext}`}
+        options={{ color, name: color }}
+        onload={onload}
+      />
+    );
+    const { rerender, unmount } = renderWithPlot(plot, tree('a', 'red', first));
+    rerender(tree('a', 'blue', latest));
+    expect(read).toHaveBeenCalledOnce();
+    read.mock.calls[0][1](blueHeader([1, 2]));
+    expect(first).not.toHaveBeenCalled();
+    expect(latest).toHaveBeenCalledOnce();
+    expect(plot.get_layer(latest.mock.calls[0][1])).toMatchObject({
+      color: 'blue',
+      name: 'blue',
+    });
+    rerender(tree('b', 'red', latest));
+    expect(plot._Gx.lyr).toHaveLength(0);
+    unmount();
+    read.mock.calls[1][1](blueHeader([3, 4]));
+    expect(latest).toHaveBeenCalledOnce();
+    expect(plot._Gx.lyr).toHaveLength(0);
+    expect(plot._Gx.HCB_UUID).toEqual({});
   });
 });

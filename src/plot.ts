@@ -111,6 +111,7 @@ export interface PlotConstructor {
 }
 
 const NativePlot = sigplot.Plot as PlotConstructor;
+const m = sigplot.m as { initialize(data: unknown): BlueHeader };
 
 // Keep sigplot 3.x compatibility fixes local to plots created by this wrapper.
 export const Plot: PlotConstructor = class extends NativePlot {
@@ -127,6 +128,19 @@ export const Plot: PlotConstructor = class extends NativePlot {
   headermod(id: LayerId, header: DataHeader) {
     // Native headermod also calls change_settings on every sibling.
     this.push(id, [], header);
+  }
+
+  overlay_matfile(file: BlueHeader, options?: LayerOptions) {
+    // Native overlay_matfile discards the reserved UUID and layer options.
+    // Reuse the registration so overlay_bluefile also rejects canceled loads.
+    if (
+      typeof file._uuid === 'string' &&
+      !Object.hasOwn(this._Gx.HCB_UUID, file._uuid)
+    )
+      return;
+    const header = m.initialize(file.dview);
+    header._uuid = file._uuid;
+    return this.overlay_bluefile(header, options);
   }
 };
 

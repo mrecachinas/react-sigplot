@@ -152,8 +152,8 @@ describe('<SigPlot />', () => {
     expect(lyr[2].hcb).toMatchObject({ type: 2000, subsize: 1000 });
     expect(Plot.prototype.overlay_href).toHaveBeenCalledWith(
       'dat/penny.prm',
-      null,
-      undefined,
+      expect.any(Function),
+      {},
     );
   });
 

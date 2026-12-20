@@ -1,6 +1,8 @@
-import type { HrefOnload, LayerOptions } from './plot.js';
-import { useLayer } from './useLayer.js';
-import { copyOf } from './utils.js';
+import { useLayoutEffect, useRef } from 'react';
+import { layerSettings, updateSettings } from './layerSettings.js';
+import type { HrefOnload, LayerId, LayerOptions } from './plot.js';
+import { usePlot } from './SigPlotContext.js';
+import { propChanged } from './utils.js';
 
 export interface HrefLayerProps {
   /** URL of a BLUEFILE or MATFILE. Changing it replaces the layer. */
@@ -23,20 +25,41 @@ export default function HrefLayer({
   onload = null,
   options,
 }: HrefLayerProps) {
-  useLayer(
-    { href, onload, options },
-    {
-      recreateOn: 'href',
-      create: (plot, p) =>
-        plot.overlay_href(p.href, p.onload, copyOf(p.options)),
-      update: (plot, ids, p, changed) => {
-        if (changed('options') && p.options) {
-          for (const id of ids) {
-            plot.get_layer(id)?.change_settings(copyOf(p.options));
-          }
-        }
-      },
-    },
+  const plot = usePlot();
+  const latest = useRef({ options, onload });
+  const request = useRef<{ ids: LayerId[]; settings: LayerOptions } | null>(
+    null,
   );
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: prop updates must not restart the request
+  useLayoutEffect(() => {
+    let active = true;
+    latest.current = { options, onload };
+    const loaded: HrefOnload = (header, id) => {
+      if (!active || !id) return;
+      latest.current.onload?.(header, id);
+    };
+    const settings = layerSettings(options) ?? {};
+    const created = plot.overlay_href(href, loaded, settings);
+    const ids = created == null ? [] : [created].flat();
+    request.current = { ids, settings };
+    return () => {
+      active = false;
+      for (const id of ids) plot.remove_layer(id);
+      request.current = null;
+    };
+  }, [plot, href]);
+
+  useLayoutEffect(() => {
+    const previous = latest.current.options;
+    latest.current = { options, onload };
+    if (!request.current || !propChanged(previous, options)) return;
+    // sigplot reads this private copy only when the request completes.
+    // Keep creation-only settings (including name) current as well.
+    const { ids, settings } = request.current;
+    for (const key of Object.keys(settings)) delete settings[key];
+    Object.assign(settings, layerSettings(options));
+    for (const id of ids) updateSettings(plot, id, previous, options);
+  }, [plot, options, onload]);
   return null;
 }

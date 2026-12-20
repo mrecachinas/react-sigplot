@@ -52,7 +52,7 @@ Options props (`options`, `layerOptions`, `overrides`) are compared by value, so
 |Property|Type|Default|Explanation|
 |---|---|---|---|
 |`href`|`string`|required|URL or path to a bluefile or MATLAB file; changing it replaces the layer|
-|`onload`|`(hcb, layerId) => void`|`null`|Called once the file is loaded|
+|`onload`|`(hcb, layerId) => void`|`null`|The latest callback runs when the file loads. Replaced or unmounted requests are ignored.|
 |`options`|`object`|`undefined`|SigPlot `Layer` options|
 
 ### \<BlueLayer />
