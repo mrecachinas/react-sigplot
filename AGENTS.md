@@ -76,7 +76,8 @@ changing a component.
   options object through `copyOf()` before handing it to sigplot.
 - **Change detection:** use `propChanged()`. Plain objects (options) are
   compared by value, so inline `options={{ ... }}` isn't re-applied every
-  render. Data arrays, callbacks, and headers are compared by reference.
+  render. Data arrays, callbacks, Bluefile headers, and `user_data` are
+  compared by reference.
 - **Layer IDs are UUID strings.** `reload` and `push` throw if given a
   number.
 - **Teardown:** sigplot has no `destroy()`. `SigPlot` calls

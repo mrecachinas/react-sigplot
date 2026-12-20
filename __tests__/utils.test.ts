@@ -2,6 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { propChanged } from '../src/utils';
 
 describe('propChanged', () => {
+  it('compares opaque user_data by identity, even for cyclic objects', () => {
+    const metadata = () => {
+      const value: { self?: object } = {};
+      value.self = value;
+      return value;
+    };
+    const user_data = metadata();
+    expect(propChanged({ user_data }, { user_data })).toBe(false);
+    expect(propChanged({ user_data }, { user_data: metadata() })).toBe(true);
+  });
+
   it('compares plain objects by value, including nested ones', () => {
     expect(
       propChanged({ a: 1, b: { c: [1, 2] } }, { a: 1, b: { c: [1, 2] } }),

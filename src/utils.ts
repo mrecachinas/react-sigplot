@@ -28,8 +28,9 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return proto === Object.prototype || proto === null;
 }
 
-function sameValue(a: unknown, b: unknown): boolean {
+export function sameValue(a: unknown, b: unknown, key?: string): boolean {
   if (Object.is(a, b)) return true;
+  if (key === 'user_data') return false;
   if (Array.isArray(a) && Array.isArray(b)) {
     return a.length === b.length && a.every((v, i) => sameValue(v, b[i]));
   }
@@ -37,7 +38,7 @@ function sameValue(a: unknown, b: unknown): boolean {
     const keys = Object.keys(a);
     return (
       keys.length === Object.keys(b).length &&
-      keys.every((key) => hasOwn.call(b, key) && sameValue(a[key], b[key]))
+      keys.every((key) => hasOwn.call(b, key) && sameValue(a[key], b[key], key))
     );
   }
   return false;

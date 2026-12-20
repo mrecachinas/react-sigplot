@@ -17,7 +17,7 @@ Provides React components that wrap the [SigPlot](https://github.com/LGSInnovati
 
 ## Properties
 
-Options props (`options`, `layerOptions`, `overrides`) are compared by value, so inline objects like `options={{ autol: 1 }}` are only re-applied when their contents change. `data` is compared by reference: pass a new array to update the plot, and keep the same array to leave it alone.
+Options props (`options`, `layerOptions`, `overrides`) are compared by value, so inline objects like `options={{ autol: 1 }}` are only re-applied when their contents change. `data` and opaque `user_data` metadata are compared by reference: pass a new array to update the plot, and keep the same array to leave it alone.
 
 ### \<SigPlot />
 

@@ -232,7 +232,7 @@ export interface LayerOptions {
   layerType?: '1D' | '2D' | '1DSDS' | '2DSDS';
   /** Expand the plot range to include this layer. */
   expand?: boolean;
-  /** Arbitrary data to store on the layer. */
+  /** Opaque metadata. Stored and compared by reference. */
   user_data?: unknown;
   /** Number of elements per frame. */
   framesize?: number;
