@@ -63,6 +63,47 @@ describe('<ArrayLayer />', () => {
     expect(plot._Gx.lyr[0].hcb.xdelta).toBe(2);
   });
 
+  it('changes the raster width without modifying a sibling', () => {
+    const plot = createPlot();
+    const data = [
+      [1, 2],
+      [3, 4],
+      [5, 6],
+      [7, 8],
+    ];
+    const tree = (subsize: number) => (
+      <>
+        <ArrayLayer data={data} options={{ subsize }} />
+        <ArrayLayer data={data} options={{ subsize: 2 }} />
+      </>
+    );
+    const { rerender } = renderWithPlot(plot, tree(2));
+    rerender(tree(4));
+    expect(plot._Gx.lyr.map((l) => l.hcb.subsize)).toEqual([4, 2]);
+    expect(plot._Gx.lyr.map((l) => l.hcb.size)).toEqual([2, 4]);
+  });
+
+  it('switches renderers when empty input becomes a raster and back', () => {
+    const plot = createPlot();
+    const { rerender } = renderWithPlot(plot, <ArrayLayer data={[]} />);
+    rerender(
+      <ArrayLayer
+        data={[
+          [1, 2],
+          [3, 4],
+        ]}
+      />,
+    );
+    expect(plot._Gx.lyr).toHaveLength(1);
+    expect(plot._Gx.lyr[0].hcb).toMatchObject({
+      type: 2000,
+      subsize: 2,
+      size: 2,
+    });
+    rerender(<ArrayLayer data={[5, 6]} />);
+    expect(plot._Gx.lyr[0].ypoint).toEqual(new Float64Array([5, 6]));
+  });
+
   it('targets the right header after a multi-trace overlay', () => {
     const plot = createPlot();
     const rows = [
@@ -86,19 +127,28 @@ describe('<ArrayLayer />', () => {
     expect(plot._Gx.lyr).toHaveLength(0);
   });
 
-  it('headermods when only options change', () => {
+  it('refreshes static traces and supports disabling maxhold', () => {
     const plot = createPlot();
-    const reload = vi.spyOn(Plot.prototype, 'reload');
-    const headermod = vi.spyOn(Plot.prototype, 'headermod');
-    const data = range(1001);
+    const data = [1, 2];
     const { rerender } = renderWithPlot(
       plot,
-      <ArrayLayer data={data} options={{}} />,
+      <ArrayLayer data={data} layerOptions={{ maxhold: null }} />,
     );
-    rerender(<ArrayLayer data={data} options={{ subsize: 100 }} />);
-    expect(headermod).toHaveBeenCalledTimes(1);
-    expect(reload).not.toHaveBeenCalled();
-    expect(plot._Gx.lyr[0].hcb.subsize).toBe(100);
+    rerender(
+      <ArrayLayer data={data} layerOptions={{ maxhold: { decay: 1 } }} />,
+    );
+    const layer = plot._Gx.lyr[0];
+    expect(layer.maxhold).toEqual({ decay: 1 });
+    const refresh = vi.spyOn(plot, 'refresh');
+    rerender(
+      <ArrayLayer
+        data={data}
+        layerOptions={{ color: 'blue', maxhold: null }}
+      />,
+    );
+    expect(layer.color).toBe('blue');
+    expect(layer.maxhold).toBeUndefined();
+    expect(refresh).toHaveBeenCalledOnce();
   });
 
   it('changes layer settings when layerOptions change', () => {

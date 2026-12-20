@@ -28,6 +28,41 @@ describe('<WebsocketLayer />', () => {
     vi.restoreAllMocks();
   });
 
+  it('handles a 1-D connection without an explicit frame size', () => {
+    const plot = createPlot();
+    const { unmount } = renderWithPlot(
+      plot,
+      <WebsocketLayer wsurl="ws://host/a" />,
+    );
+    const socket = FakeWebSocket.instances[0];
+    socket.dispatchEvent(
+      new MessageEvent('message', { data: new Float32Array([5, 6]).buffer }),
+    );
+    expect(
+      Array.from(new Float64Array(plot._Gx.lyr[0].ybuf as ArrayBuffer, 0, 2)),
+    ).toEqual([5, 6]);
+    unmount();
+    expect(socket.close).toHaveBeenCalledOnce();
+  });
+
+  it('rejects invalid settings before opening a socket and closes on setup failure', () => {
+    const plot = createPlot();
+    expect(() =>
+      renderWithPlot(
+        plot,
+        <WebsocketLayer wsurl="ws://host/a" options={{ framesize: 0 }} />,
+      ),
+    ).toThrow(/framesize/);
+    expect(FakeWebSocket.instances).toHaveLength(0);
+    vi.spyOn(plot, 'overlay_websocket').mockImplementation(() => {
+      throw new Error('overlay failed');
+    });
+    expect(() =>
+      renderWithPlot(plot, <WebsocketLayer wsurl="ws://host/b" />),
+    ).toThrow('overlay failed');
+    expect(FakeWebSocket.instances[0].close).toHaveBeenCalledOnce();
+  });
+
   it('connects on mount and disconnects on unmount', () => {
     const plot = createPlot();
     const { unmount } = renderWithPlot(

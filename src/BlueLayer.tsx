@@ -1,11 +1,12 @@
+import { layerSettings } from './layerSettings.js';
 import type { BlueHeader, DataHeader, LayerOptions } from './plot.js';
 import { useLayer } from './useLayer.js';
-import { copyOf } from './utils.js';
+import { copyOf, propChanged } from './utils.js';
 
 export interface BlueLayerProps {
   /** Bluefile header control block. A new header replaces the layer. */
   data: BlueHeader;
-  /** Data header overrides, applied when they change. */
+  /** Overrides applied to each new header and on subsequent changes. */
   options?: DataHeader;
   /** Layer settings (e.g. `{ layerType: '2D' }`). */
   layerOptions?: LayerOptions;
@@ -26,15 +27,20 @@ export default function BlueLayer({
   useLayer(
     { data, options, layerOptions },
     {
-      recreateOn: 'data',
-      create: (plot, p) =>
-        plot.overlay_bluefile(p.data, copyOf(p.layerOptions)),
-      update: (plot, [id], p, changed) => {
-        if (changed('options') && p.options) {
+      recreateKey: data,
+      create: (plot, p) => {
+        // Keep BlueHeader methods and the sample buffer, not another plot's UUID.
+        const header: BlueHeader = Object.assign(
+          Object.create(Object.getPrototypeOf(p.data)),
+          p.data,
+          copyOf(p.options),
+        );
+        delete header._uuid;
+        return plot.overlay_bluefile(header, layerSettings(p.layerOptions));
+      },
+      update: (plot, id, p, prev) => {
+        if (p.options && propChanged(prev.options, p.options)) {
           plot.headermod(id, copyOf(p.options));
-        }
-        if (changed('layerOptions') && p.layerOptions) {
-          plot.get_layer(id)?.change_settings(copyOf(p.layerOptions));
         }
       },
     },

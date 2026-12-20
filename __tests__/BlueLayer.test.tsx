@@ -53,6 +53,21 @@ describe('<BlueLayer />', () => {
     expect(plot._Gx.lyr[0].hcb.xdelta).toBe(2);
   });
 
+  it('applies overrides on mount and replacement without modifying the source', () => {
+    const plot = createPlot();
+    const first = blueHeader([1, 2]);
+    const next = blueHeader([3, 4]);
+    const { rerender } = renderWithPlot(
+      plot,
+      <BlueLayer data={first} options={{ xdelta: 3 }} />,
+    );
+    expect(plot._Gx.lyr[0].xdelta).toBe(3);
+    rerender(<BlueLayer data={next} options={{ xdelta: 5 }} />);
+    expect(plot._Gx.lyr[0].xdelta).toBe(5);
+    expect(first.xdelta).toBe(1);
+    expect(next.xdelta).toBe(1);
+  });
+
   it('changes layer settings when layerOptions change', () => {
     const plot = createPlot();
     const hcb = blueHeader([1, 2, 3, 4]);

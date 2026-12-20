@@ -1,60 +1,41 @@
 import { useEffect, useRef } from 'react';
-import type { LayerId, Plot } from './plot.js';
+import { updateSettings } from './layerSettings.js';
+import type { LayerId, LayerOptions, Plot } from './plot.js';
 import { usePlot } from './SigPlotContext.js';
-import { propChanged } from './utils.js';
 
 export interface LayerSpec<P> {
-  /** Creates the layer(s). Runs on mount and when the plot or `recreateOn` changes. */
-  create: (plot: Plot, props: P) => LayerId | LayerId[] | null | undefined;
-  /** Applies changed props to the existing layer(s). */
-  update?: (
-    plot: Plot,
-    layers: LayerId[],
-    props: P,
-    changed: (key: keyof P) => boolean,
-  ) => void;
-  /** Prop whose change tears the layer down and creates a new one. */
-  recreateOn?: keyof P;
+  create: (plot: Plot, props: P) => LayerId;
+  update?: (plot: Plot, id: LayerId, props: P, previous: P) => void;
+  /** A change in identity tears down and recreates the layer. */
+  recreateKey?: unknown;
 }
 
-/**
- * Manages the lifecycle of sigplot layer(s) owned by a component.
- *
- * Layers are identified by the UUIDs sigplot returns, so removing one layer
- * never invalidates another. `props` must always have the same keys.
- */
-export function useLayer<P extends object>(
+/** Manages a synchronous overlay and applies settings before new samples. */
+export function useLayer<P extends { layerOptions?: LayerOptions }>(
   props: P,
-  { create, update, recreateOn }: LayerSpec<P>,
+  { create, update, recreateKey }: LayerSpec<P>,
 ): void {
   const plot = usePlot();
-  const layers = useRef<LayerId[]>([]);
+  const layer = useRef<LayerId | null>(null);
   const applied = useRef(props);
-  const recreateKey = recreateOn === undefined ? undefined : props[recreateOn];
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: recreate only when the plot or `recreateOn` prop changes; other props are applied incrementally below
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only the plot and recreateKey replace the layer
   useEffect(() => {
-    const created = create(plot, props);
-    const ids = created == null ? [] : ([] as LayerId[]).concat(created);
-    layers.current = ids;
+    const id = create(plot, props);
+    layer.current = id;
     applied.current = props;
     return () => {
-      for (const id of ids) {
-        plot.remove_layer(id);
-      }
-      layers.current = [];
+      if (id != null) plot.remove_layer(id);
+      layer.current = null;
     };
   }, [plot, recreateKey]);
 
   useEffect(() => {
     const prev = applied.current;
-    const changed = (Object.keys(props) as Array<keyof P>).filter((key) =>
-      propChanged(prev[key], props[key]),
-    );
-    if (changed.length === 0) return;
+    const id = layer.current;
+    if (prev === props || id == null) return;
+    updateSettings(plot, id, prev.layerOptions, props.layerOptions);
+    update?.(plot, id, props, prev);
     applied.current = props;
-    if (update && layers.current.length > 0) {
-      update(plot, layers.current, props, (key) => changed.includes(key));
-    }
   });
 }

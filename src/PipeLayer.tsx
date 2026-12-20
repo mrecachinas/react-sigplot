@@ -1,7 +1,7 @@
 import { streamSettings } from './layerSettings.js';
 import type { DataHeader, LayerOptions, PlotData } from './plot.js';
 import { useLayer } from './useLayer.js';
-import { copyOf } from './utils.js';
+import { copyOf, propChanged } from './utils.js';
 
 export interface PipeLayerProps {
   /** Next chunk. Raw buffers use the header's format (default: Float32). */
@@ -46,16 +46,13 @@ export default function PipeLayer({
         }
         return id;
       },
-      update: (plot, [id], p, changed) => {
-        if (changed('data') && hasData(p.data)) {
+      update: (plot, id, p, prev) => {
+        if (p.data !== prev.data && hasData(p.data)) {
           // Send the header with every push, as 0.x did: sigplot autoscales
           // on header-bearing pushes, so omitting it freezes the Y axis
           plot.push(id, p.data, copyOf(p.options) ?? {});
-        } else if (changed('options') && p.options) {
+        } else if (p.options && propChanged(prev.options, p.options)) {
           plot.headermod(id, copyOf(p.options));
-        }
-        if (changed('layerOptions') && p.layerOptions) {
-          plot.get_layer(id)?.change_settings(copyOf(p.layerOptions));
         }
       },
     },

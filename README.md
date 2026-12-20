@@ -35,7 +35,7 @@ Options props (`options`, `layerOptions`, `overrides`) are compared by value, so
 
 |Property|Type|Default|Explanation|
 |---|---|---|---|
-|`data`|`number[] \| TypedArray \| ArrayBuffer \| number[][]`|`undefined`|Values to plot; an array of rows plots a 2-D raster|
+|`data`|`number[] \| TypedArray \| ArrayBuffer \| number[][]`|`undefined`|Values to plot; an array of rows plots a 2-D raster. Switching dimensions replaces the layer.|
 |`options`|`object`|`undefined`|SigPlot data header|
 |`layerOptions`|`object`|`undefined`|SigPlot `Layer` options|
 
@@ -43,9 +43,13 @@ Options props (`options`, `layerOptions`, `overrides`) are compared by value, so
 
 |Property|Type|Default|Explanation|
 |---|---|---|---|
-|`data`|`number[] \| TypedArray \| ArrayBuffer`|`undefined`|Next chunk of data; each new reference is pushed once|
-|`options`|`object`|`undefined`|SigPlot data header|
-|`layerOptions`|`object`|`undefined`|SigPlot `Layer` options|
+|`data`|`number[] \| TypedArray \| ArrayBuffer`|`undefined`|Next chunk of data; each new nonempty reference is consumed once|
+|`options`|`DataHeader`|`undefined`|Raw buffers are decoded using `format` (`SF` for Float32 by default). For rasters supply `type: 2000` and a positive integer `subsize`.|
+|`layerOptions`|`LayerOptions`|`undefined`|1-D streams default to `framesize: 1024`. Changing the frame size or draw mode resets the history; changing color preserves it.|
+
+```tsx
+<PipeLayer data={new Int16Array([1, 2, 3]).buffer} options={{ format: 'SI' }} layerOptions={{ framesize: 3 }} />
+```
 
 ### \<HrefLayer />
 
@@ -60,7 +64,7 @@ Options props (`options`, `layerOptions`, `overrides`) are compared by value, so
 |Property|Type|Default|Explanation|
 |---|---|---|---|
 |`data`|`object`|required|Bluefile header control block (HCB); a new header replaces the layer|
-|`options`|`object`|`undefined`|SigPlot data header, applied when it changes|
+|`options`|`DataHeader`|`undefined`|Overrides applied on mount, when `data` is replaced, and when the overrides change|
 |`layerOptions`|`object`|`undefined`|SigPlot `Layer` options|
 
 ### \<WebsocketLayer />
@@ -69,7 +73,7 @@ Options props (`options`, `layerOptions`, `overrides`) are compared by value, so
 |---|---|---|---|
 |`wsurl`|`string`|required|URL to the websocket server; changing it reconnects|
 |`overrides`|`object`|`undefined`|SigPlot data header overrides, read when the connection opens|
-|`options`|`object`|`undefined`|SigPlot `Layer` options|
+|`options`|`LayerOptions`|`undefined`|1-D streams default to `framesize: 1024`. Frame sizes must be positive integers.|
 
 ### \<Plugin />
 

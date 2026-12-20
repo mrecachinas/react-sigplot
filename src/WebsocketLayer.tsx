@@ -1,3 +1,4 @@
+import { streamSettings } from './layerSettings.js';
 import type { DataHeader, LayerOptions } from './plot.js';
 import { useLayer } from './useLayer.js';
 import { copyOf } from './utils.js';
@@ -7,7 +8,7 @@ export interface WebsocketLayerProps {
   wsurl: string;
   /** Data header overrides, read when the connection opens. */
   overrides?: DataHeader;
-  /** Layer settings. */
+  /** Layer settings. The default 1-D frame length is 1024. */
   options?: LayerOptions;
 }
 
@@ -25,14 +26,17 @@ export default function WebsocketLayer({
   options,
 }: WebsocketLayerProps) {
   useLayer(
-    { wsurl, overrides, options },
+    { wsurl, overrides, layerOptions: options },
     {
-      recreateOn: 'wsurl',
-      create: (plot, p) =>
-        plot.overlay_websocket(p.wsurl, copyOf(p.overrides), copyOf(p.options)),
-      update: (plot, [id], p, changed) => {
-        if (changed('options') && p.options) {
-          plot.get_layer(id)?.change_settings(copyOf(p.options));
+      recreateKey: wsurl,
+      create: (plot, p) => {
+        const settings = streamSettings(p.overrides, p.layerOptions);
+        const socket = new WebSocket(p.wsurl, 'plot-data');
+        try {
+          return plot.overlay_websocket(socket, copyOf(p.overrides), settings);
+        } catch (error) {
+          socket.close();
+          throw error;
         }
       },
     },

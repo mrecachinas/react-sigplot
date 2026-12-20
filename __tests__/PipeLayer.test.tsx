@@ -88,6 +88,26 @@ describe('<PipeLayer />', () => {
     vi.advanceTimersByTime(1);
   });
 
+  it('preserves history when only the trace color changes', () => {
+    const plot = createPlot();
+    const data = [1, 2, 3];
+    const tree = (color: string) => (
+      <PipeLayer
+        data={data}
+        layerOptions={{ color, framesize: 3, drawmode: 'scrolling' }}
+      />
+    );
+    const { rerender } = renderWithPlot(plot, tree('red'));
+    const layer = plot._Gx.lyr[0];
+    const before = layer.ybuf;
+    rerender(tree('blue'));
+    expect(layer.color).toBe('blue');
+    expect(layer.ybuf).toBe(before);
+    expect(new Float64Array(layer.ybuf as ArrayBuffer)).toEqual(
+      new Float64Array(data),
+    );
+  });
+
   it('does not push empty initial data', () => {
     const plot = createPlot();
     const push = vi.spyOn(Plot.prototype, 'push');

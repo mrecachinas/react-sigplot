@@ -1,6 +1,7 @@
+import { layerSettings } from './layerSettings.js';
 import type { DataHeader, LayerOptions, PlotData } from './plot.js';
 import { useLayer } from './useLayer.js';
-import { copyOf } from './utils.js';
+import { copyOf, propChanged } from './utils.js';
 
 export interface ArrayLayerProps {
   /** 1-D data, or an array of rows for a 2-D raster. */
@@ -23,21 +24,40 @@ export default function ArrayLayer({
   options,
   layerOptions,
 }: ArrayLayerProps) {
+  const raster =
+    options?.type === 2000 ||
+    (options?.subsize ?? 1) > 1 ||
+    (Array.isArray(data) && Array.isArray(data[0]));
+  // reload cannot change the renderer or rebuild a group of row traces.
+  const multiTrace = raster && layerOptions?.layerType === '1D';
   useLayer(
     { data, options, layerOptions },
     {
+      recreateKey: multiTrace ? data : `${raster}:${layerOptions?.layerType}`,
       create: (plot, p) =>
-        plot.overlay_array(p.data, p.options, copyOf(p.layerOptions)),
-      update: (plot, [id], p, changed) => {
-        const header = changed('options') ? p.options : undefined;
-        if (changed('data')) {
-          // reload applies the header itself; only pass it when it changed
-          plot.reload(id, p.data ?? [], header);
+        plot.overlay_array(
+          p.data,
+          copyOf(p.options),
+          layerSettings(p.layerOptions),
+        ),
+      update: (plot, id, p, prev) => {
+        const header = propChanged(prev.options, p.options)
+          ? p.options
+          : undefined;
+        const reshape = header && header.subsize !== prev.options?.subsize;
+        if (p.data !== prev.data || reshape) {
+          // Unlike initialize, reload infers row width even with an explicit
+          // subsize. Flatten only when the caller is regrouping those rows.
+          const rows = p.data;
+          const width = p.options?.subsize;
+          const regroup =
+            width &&
+            Array.isArray(rows) &&
+            Array.isArray(rows[0]) &&
+            width !== rows[0].length;
+          plot.reload(id, regroup ? rows.flat() : (rows ?? []), copyOf(header));
         } else if (header) {
           plot.headermod(id, copyOf(header));
-        }
-        if (changed('layerOptions') && p.layerOptions) {
-          plot.get_layer(id)?.change_settings(copyOf(p.layerOptions));
         }
       },
     },

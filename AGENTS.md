@@ -32,8 +32,10 @@ Before finishing a change, run what CI runs: `lint`, `typecheck`, `test`, and
 - `src/SigPlot.tsx` — Creates the `Plot`, applies size and option changes, and
   tears it down on unmount.
 - `src/SigPlotContext.ts` — `SigPlotContext` and `usePlot()`.
-- `src/useLayer.ts` — Shared layer lifecycle: `create`, incremental `update`,
-  and `recreateOn` for props that replace the layer.
+- `src/useLayer.ts` — Synchronous overlays: `create`, incremental `update`,
+  and `recreateKey` for changes that replace the layer. `HrefLayer` handles
+  asynchronous file completion separately.
+- `src/layerSettings.ts` — Copies, validates, and applies layer setting deltas.
 - `src/*Layer.tsx`, `src/Plugin.tsx`, `src/BoxesPlugin.tsx` — Components.
 - `src/events.ts` — `usePlotListener` and the public `usePlotEvent` hook.
 - `src/plot.ts` — Typed facade over sigplot's `Plot` and the subset of its API
