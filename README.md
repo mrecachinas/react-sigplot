@@ -97,7 +97,7 @@ Draws boxes on the plot with sigplot's boxes plugin.
 |`zorder`|`number`|topmost|Render order among plugins; changing it recreates the plugin and clears its boxes|
 |`ref`|`Ref<BoxesPluginInstance \| null>`|`undefined`|Receives the plugin, for `addBox`, `removeBox`, `clearBoxes`, and `getBoxes`|
 
-Callbacks receive copies of the boxes, so they're safe to keep in React state.
+Callbacks receive copies of this plugin's own boxes, so they're safe to keep in React state.
 
 ### Hooks and types
 

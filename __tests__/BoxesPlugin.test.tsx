@@ -95,9 +95,32 @@ describe('<BoxesPlugin />', () => {
       boxes: [live],
       action: 'mouseup',
     });
+
     expect(onMove).toHaveBeenCalledWith({ ...live });
     expect(onMove.mock.calls[0][0]).not.toBe(live);
     expect(onSelect).toHaveBeenCalledWith([{ ...live }]);
+  });
+
+  it('isolates additions and removals, including boxes created by a callback ref', () => {
+    const onAdd = vi.fn();
+    const onRemove = vi.fn();
+    const sibling = vi.fn();
+    const { plugin } = setup(
+      <>
+        <BoxesPlugin
+          onAdd={onAdd}
+          onRemove={onRemove}
+          ref={(p) => {
+            p?.addBox(box);
+          }}
+        />
+        <BoxesPlugin onAdd={sibling} onRemove={sibling} />
+      </>,
+    );
+    expect(onAdd).toHaveBeenCalledOnce();
+    plugin().clearBoxes();
+    expect(onRemove).toHaveBeenCalledOnce();
+    expect(sibling).not.toHaveBeenCalled();
   });
 
   it('adds a box for ctrl-drag mtags when addOnMtag is set, ignoring clicks', () => {

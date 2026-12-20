@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import type { Box, Plot } from './plot.js';
 import { usePlot } from './SigPlotContext.js';
 
@@ -76,7 +76,7 @@ export function usePlotListener<K extends string>(
   });
 
   const enabled = handler != null;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!plot || !enabled) return;
     const listener = (event: Event) => {
       latest.current?.(event as Parameters<PlotEventHandler<K>>[0]);

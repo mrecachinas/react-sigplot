@@ -67,12 +67,6 @@ export default function BoxesPlugin({
   const [plugin, setPlugin] = useState<BoxesPluginInstance | null>(null);
   const applied = useRef(options);
 
-  useImperativeHandle<BoxesPluginInstance | null, BoxesPluginInstance | null>(
-    ref,
-    () => plugin,
-    [plugin],
-  );
-
   // biome-ignore lint/correctness/useExhaustiveDependencies: the plugin is created once per plot and zorder; option changes are applied by the effect below
   useEffect(() => {
     const instance = new BoxesPluginClass(options);
@@ -93,12 +87,17 @@ export default function BoxesPlugin({
   }, [plugin, options]);
 
   const events = plugin ? plot : null;
-  usePlotListener(events, 'boxadd', onAdd && ((e) => onAdd(copy(e.box))));
-  usePlotListener(
-    events,
-    'boxremove',
-    onRemove && ((e) => onRemove(copy(e.box))),
-  );
+  // Unlike move/select, sigplot's add/remove events have no source. Record
+  // ownership on add, since the box is already gone when remove fires.
+  const owned = useRef(new WeakSet<Box>());
+  usePlotListener(events, 'boxadd', (e) => {
+    if (!plugin?.getBoxes().includes(e.box)) return;
+    owned.current.add(e.box);
+    onAdd?.(copy(e.box));
+  });
+  usePlotListener(events, 'boxremove', (e) => {
+    if (owned.current.delete(e.box)) onRemove?.(copy(e.box));
+  });
   usePlotListener(
     events,
     'boxmove',
@@ -120,6 +119,12 @@ export default function BoxesPlugin({
           }
         }
       : null,
+  );
+
+  useImperativeHandle<BoxesPluginInstance | null, BoxesPluginInstance | null>(
+    ref,
+    () => plugin,
+    [plugin],
   );
 
   return null;
