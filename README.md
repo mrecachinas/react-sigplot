@@ -15,6 +15,11 @@ Provides React components that wrap the [SigPlot](https://github.com/LGSInnovati
 - React 19+
 - sigplot ^3.1.7 (installed automatically)
 
+The package can be imported on the server. `<SigPlot>` renders a sized container
+during SSR and loads sigplot in the browser after mounting. The plot and plugin
+refs are `null` until initialization completes; use a callback ref if you need to
+act as soon as an instance is ready.
+
 ## Properties
 
 Options props (`options`, `layerOptions`, `overrides`) are compared by value, so inline objects like `options={{ autol: 1 }}` are only re-applied when their contents change. `data` and opaque `user_data` metadata are compared by reference: pass a new array to update the plot, and keep the same array to leave it alone.

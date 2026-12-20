@@ -73,7 +73,8 @@ changing a component.
 
 - **Import:** sigplot is CommonJS. Import its default export and read members
   off it (`sigplot.Plot`), as `src/plot.ts` does. Named imports fail under
-  Node's ESM loader.
+  Node's ESM loader. Load `plot.ts` through `useRuntime()` in components;
+  a static runtime import breaks server rendering.
 - **sigplot mutates its inputs.** Pass every options, header, or layer
   options object through `copyOf()` before handing it to sigplot.
 - **Change detection:** use `propChanged()`. Plain objects (options) are

@@ -9,8 +9,9 @@ import {
   useState,
 } from 'react';
 import { type MtagEvent, usePlotListener } from './events.js';
-import { Plot, type PlotOptions, releaseDetachedContext } from './plot.js';
+import type { Plot, PlotOptions } from './plot.js';
 import { SigPlotContext } from './SigPlotContext.js';
+import { useRuntime } from './useRuntime.js';
 import { copyOf, propChanged } from './utils.js';
 
 export interface SigPlotProps {
@@ -53,6 +54,7 @@ export default function SigPlot({
   ref,
 }: SigPlotProps) {
   const elementRef = useRef<HTMLDivElement>(null);
+  const runtime = useRuntime();
   const [plot, setPlot] = useState<Plot | null>(null);
   const applied = useRef({ height, width, options });
 
@@ -62,8 +64,8 @@ export default function SigPlot({
   // biome-ignore lint/correctness/useExhaustiveDependencies: the Plot is created once per mount; later size/option changes are applied by the effect below
   useEffect(() => {
     const element = elementRef.current;
-    if (!element) return;
-    const instance = new Plot(element, copyOf(options));
+    if (!element || !runtime) return;
+    const instance = new runtime.Plot(element, copyOf(options));
     applied.current = { height, width, options };
     setPlot(instance);
     // No setPlot(null) here: a state update from an unmounting component
@@ -73,9 +75,9 @@ export default function SigPlot({
       // drop the canvases it injected so the element can be reused
       instance.disable_listeners();
       element.replaceChildren();
-      releaseDetachedContext();
+      runtime.releaseDetachedContext();
     };
-  }, []);
+  }, [runtime]);
 
   // Resize before paint. checkresize() clears the canvas and redraws on the
   // next animation frame, which still precedes this paint; from a passive

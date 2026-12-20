@@ -6,13 +6,9 @@ import {
   useState,
 } from 'react';
 import { usePlotListener } from './events.js';
-import {
-  type Box,
-  BoxesPluginClass,
-  type BoxesPluginInstance,
-  type BoxesPluginOptions,
-} from './plot.js';
+import type { Box, BoxesPluginInstance, BoxesPluginOptions } from './plot.js';
 import { usePlot } from './SigPlotContext.js';
+import { useRuntime } from './useRuntime.js';
 import { propChanged } from './utils.js';
 
 export interface BoxesPluginProps {
@@ -64,27 +60,32 @@ export default function BoxesPlugin({
   ref,
 }: BoxesPluginProps) {
   const plot = usePlot();
+  const runtime = useRuntime();
   const [plugin, setPlugin] = useState<BoxesPluginInstance | null>(null);
   const applied = useRef(options);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: the plugin is created once per plot and zorder; option changes are applied by the effect below
   useEffect(() => {
-    const instance = new BoxesPluginClass(options);
+    if (!runtime) return;
+    const instance = new runtime.BoxesPluginClass(options);
     applied.current = options;
     plot.add_plugin(instance, zorder);
     setPlugin(instance);
     // No setPlugin(null): see SigPlot's cleanup
     return () => plot.remove_plugin(instance);
-  }, [plot, zorder]);
+  }, [plot, zorder, runtime]);
 
   useEffect(() => {
-    if (!plugin || !propChanged(applied.current, options)) return;
+    if (!runtime || !plugin || !propChanged(applied.current, options)) return;
     applied.current = options;
     // Start from the defaults so removed options reset, then apply the rest
-    Object.assign(plugin.options, new BoxesPluginClass(options).options);
+    Object.assign(
+      plugin.options,
+      new runtime.BoxesPluginClass(options).options,
+    );
     // Clears any selection when selecting is turned off, and redraws
     plugin.enableSelect(plugin.options.enableSelect);
-  }, [plugin, options]);
+  }, [plugin, options, runtime]);
 
   const events = plugin ? plot : null;
   // Unlike move/select, sigplot's add/remove events have no source. Record

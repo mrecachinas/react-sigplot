@@ -2,11 +2,15 @@ import { render } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import sigplot from 'sigplot';
 import type { BlueHeader } from '../src';
-import { Plot } from '../src/plot';
+import type { Plot } from '../src/plot';
 import { SigPlotContext } from '../src/SigPlotContext';
+import { loadRuntime } from '../src/useRuntime';
+
+// Component fixtures exercise a synchronously available browser runtime.
+const runtime = await loadRuntime();
 
 export function createPlot(): Plot {
-  return new Plot(document.createElement('div'), {});
+  return new runtime.Plot(document.createElement('div'), {});
 }
 
 /** Renders `ui` inside a context that provides `plot`. */
