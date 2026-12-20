@@ -234,7 +234,7 @@ export interface LayerOptions {
   expand?: boolean;
   /** Opaque metadata. Stored and compared by reference. */
   user_data?: unknown;
-  /** Number of elements per frame. */
+  /** Positive integer frame length. Defaults to 1024 for 1-D streams. */
   framesize?: number;
   /** Show or hide the layer. */
   display?: boolean;

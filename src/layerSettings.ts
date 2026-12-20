@@ -1,4 +1,4 @@
-import type { LayerId, LayerOptions, Plot } from './plot.js';
+import type { DataHeader, LayerId, LayerOptions, Plot } from './plot.js';
 import { copyOf, sameValue } from './utils.js';
 
 export function layerSettings(options?: LayerOptions) {
@@ -11,6 +11,22 @@ export function layerSettings(options?: LayerOptions) {
     (!Number.isSafeInteger(framesize) || framesize < 1)
   ) {
     throw new RangeError('framesize must be a positive integer');
+  }
+  return settings;
+}
+
+export function streamSettings(header?: DataHeader, options?: LayerOptions) {
+  const settings = layerSettings(options) ?? {};
+  const subsize = header?.subsize;
+  if (header?.type === 2000 || subsize !== undefined) {
+    if (!subsize || !Number.isSafeInteger(subsize) || subsize < 1) {
+      throw new RangeError(
+        'A raster stream requires a positive integer subsize',
+      );
+    }
+  }
+  if (header?.type !== 2000 && (subsize ?? 1) === 1) {
+    settings.framesize ??= 1024;
   }
   return settings;
 }

@@ -64,6 +64,7 @@ export interface Plot {
     layer: LayerId,
     data: PlotData,
     hdrmod?: DataHeader,
+    /** Consume samples before returning (default true). */
     sync?: boolean,
     rsync?: boolean,
   ): void;
@@ -95,6 +96,7 @@ export interface Plot {
     lyr: Array<
       PlotLayer & {
         hcb: Record<string, unknown>;
+        ybuf?: ArrayBuffer | null;
         ypoint: ArrayLike<number> | null;
         size: number;
         drawmode?: string;
@@ -141,6 +143,25 @@ export const Plot: PlotConstructor = class extends NativePlot {
     const header = m.initialize(file.dview);
     header._uuid = file._uuid;
     return this.overlay_bluefile(header, options);
+  }
+
+  push(
+    id: LayerId,
+    data: PlotData,
+    header?: DataHeader,
+    sync = true,
+    rsync?: boolean,
+  ) {
+    // An async pipe write can outlive its layer (e.g. Strict Mode replay).
+    // Only consume samples synchronously; painting remains frame-batched.
+    const hcb = this._Gx.HCB_UUID[id];
+    if (data instanceof ArrayBuffer && hcb) {
+      if (typeof hcb.createArray !== 'function') {
+        throw new TypeError('Cannot decode a buffer without a Bluefile header');
+      }
+      data = hcb.createArray(data);
+    }
+    super.push(id, data, header, sync, rsync);
   }
 };
 

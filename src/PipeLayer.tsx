@@ -1,13 +1,14 @@
+import { streamSettings } from './layerSettings.js';
 import type { DataHeader, LayerOptions, PlotData } from './plot.js';
 import { useLayer } from './useLayer.js';
 import { copyOf } from './utils.js';
 
 export interface PipeLayerProps {
-  /** The next chunk of data to push; each new reference is pushed once. */
+  /** Next chunk. Raw buffers use the header's format (default: Float32). */
   data?: PlotData;
   /** Data header (e.g. `{ type: 2000, subsize: 1000 }`). */
   options?: DataHeader;
-  /** Layer settings (e.g. `{ framesize: 1000, drawmode: 'scrolling' }`). */
+  /** Layer settings. The default 1-D frame length is 1024. */
   layerOptions?: LayerOptions;
 }
 
@@ -33,9 +34,15 @@ export default function PipeLayer({
     { data, options, layerOptions },
     {
       create: (plot, p) => {
-        const id = plot.overlay_pipe(copyOf(p.options), copyOf(p.layerOptions));
-        if (hasData(p.data)) {
-          plot.push(id, p.data);
+        const id = plot.overlay_pipe(
+          copyOf(p.options),
+          streamSettings(p.options, p.layerOptions),
+        );
+        try {
+          if (hasData(p.data)) plot.push(id, p.data);
+        } catch (error) {
+          plot.remove_layer(id);
+          throw error;
         }
         return id;
       },
@@ -43,7 +50,7 @@ export default function PipeLayer({
         if (changed('data') && hasData(p.data)) {
           // Send the header with every push, as 0.x did: sigplot autoscales
           // on header-bearing pushes, so omitting it freezes the Y axis
-          plot.push(id, p.data, p.options);
+          plot.push(id, p.data, copyOf(p.options) ?? {});
         } else if (changed('options') && p.options) {
           plot.headermod(id, copyOf(p.options));
         }

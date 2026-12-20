@@ -1,5 +1,7 @@
+import { render } from '@testing-library/react';
+import { createRef, StrictMode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ArrayLayer, PipeLayer } from '../src';
+import { ArrayLayer, PipeLayer, SigPlot } from '../src';
 import { Plot } from '../src/plot';
 import { createPlot, range, renderWithPlot } from './helpers';
 
@@ -7,6 +9,7 @@ const header = { type: 2000, subsize: 1000 };
 
 describe('<PipeLayer />', () => {
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -34,7 +37,7 @@ describe('<PipeLayer />', () => {
   it.each([
     ['number[]', [1, 2, 3]],
     ['Float32Array', new Float32Array([1, 2, 3])],
-    ['ArrayBuffer', new Float64Array([1, 2, 3]).buffer],
+    ['ArrayBuffer', new Float32Array([1, 2, 3]).buffer],
   ])('pushes initial %s data on mount', (_, data) => {
     const plot = createPlot();
     const push = vi.spyOn(Plot.prototype, 'push');
@@ -47,7 +50,42 @@ describe('<PipeLayer />', () => {
       />,
     );
     expect(push).toHaveBeenCalledTimes(1);
-    expect(push.mock.calls[0][1]).toBe(data);
+    expect(new Float64Array(plot._Gx.lyr[0].ybuf as ArrayBuffer)).toEqual(
+      new Float64Array([1, 2, 3]),
+    );
+  });
+
+  it('decodes raw buffers according to the stream format across updates', () => {
+    const plot = createPlot();
+    const tree = (data: number[]) => (
+      <PipeLayer
+        data={new Int16Array(data).buffer}
+        options={{ format: 'SI' }}
+        layerOptions={{ framesize: 2 }}
+      />
+    );
+    const { rerender } = renderWithPlot(plot, tree([10, 20]));
+    rerender(tree([-3, 4]));
+    expect(new Float64Array(plot._Gx.lyr[0].ybuf as ArrayBuffer)).toEqual(
+      new Float64Array([-3, 4]),
+    );
+  });
+
+  it('consumes the first chunk before Strict Mode tears down the layer', () => {
+    vi.useFakeTimers();
+    const ref = createRef<Plot>();
+    const { unmount } = render(
+      <StrictMode>
+        <SigPlot ref={ref}>
+          <PipeLayer data={[1, 2, 3]} />
+        </SigPlot>
+      </StrictMode>,
+    );
+    expect(ref.current?._Gx.lyr).toHaveLength(1);
+    const buffer = ref.current?._Gx.lyr[0].ybuf as ArrayBuffer;
+    expect(Array.from(new Float64Array(buffer, 0, 3))).toEqual([1, 2, 3]);
+    unmount();
+    vi.advanceTimersByTime(1);
   });
 
   it('does not push empty initial data', () => {
@@ -55,6 +93,18 @@ describe('<PipeLayer />', () => {
     const push = vi.spyOn(Plot.prototype, 'push');
     renderWithPlot(plot, <PipeLayer data={[]} options={header} />);
     expect(push).not.toHaveBeenCalled();
+  });
+
+  it('decodes a complete raster row without scheduling a late write', () => {
+    const plot = createPlot();
+    const samples = new Float32Array([1, 2, 3]);
+    renderWithPlot(
+      plot,
+      <PipeLayer data={samples.buffer} options={{ type: 2000, subsize: 3 }} />,
+    );
+    const layer = plot._Gx.lyr[0];
+    expect(layer.buf).toEqual(samples);
+    expect(layer.hcb.out_byte).toBe(samples.byteLength);
   });
 
   // sigplot only re-autoscales a 1-D pipe on pushes that carry a header, so
@@ -70,7 +120,7 @@ describe('<PipeLayer />', () => {
     rerender(<PipeLayer data={data} options={header} />);
 
     expect(push).toHaveBeenCalledTimes(1);
-    expect(push.mock.calls[0][2]).toBe(header);
+    expect(push.mock.calls[0][2]).toEqual(header);
     expect(headermod).not.toHaveBeenCalled();
   });
 
@@ -82,7 +132,7 @@ describe('<PipeLayer />', () => {
     const next = { ...header, xdelta: 2 };
     rerender(<PipeLayer data={range(1000)} options={next} />);
     expect(push).toHaveBeenCalledTimes(1);
-    expect(push.mock.calls[0][2]).toBe(next);
+    expect(push.mock.calls[0][2]).toEqual(next);
     expect(headermod).not.toHaveBeenCalled();
   });
 
