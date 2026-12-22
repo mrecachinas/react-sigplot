@@ -221,16 +221,19 @@ export interface DataHeader {
 }
 
 /**
- * Layer settings, e.g. `{ name: 'signal', framesize: 1024 }`. Passed to
- * sigplot when the layer is created and to the layer's `change_settings`
- * when they change; sigplot supports a different subset in each.
+ * Layer settings, e.g. `{ name: 'signal', framesize: 1024 }`. Unless noted,
+ * they can change at any time, and removing one restores its default. To set
+ * the rendering mode or color range of rasters, use `PlotOptions`.
  */
 export interface LayerOptions {
   /** Layer name shown in the legend; an array names each row of type 2000 data. */
   name?: string | string[];
-  /** Force the layer type instead of inferring it from the data. */
+  /**
+   * Force the layer type instead of inferring it from the data. HrefLayer and
+   * WebsocketLayer only read this when they load or connect.
+   */
   layerType?: '1D' | '2D' | '1DSDS' | '2DSDS';
-  /** Expand the plot range to include this layer. */
+  /** Expand the plot range to include this layer when it's added. */
   expand?: boolean;
   /** Opaque metadata. Stored and compared by reference. */
   user_data?: unknown;
@@ -258,14 +261,6 @@ export interface LayerOptions {
   maxhold?: { decay?: number } | null;
   /** How rasters are compressed to fit the plot (2-D). */
   xcmp?: 'avg' | 'first' | 'max' | 'maxabs' | 'min' | 'smooth';
-  /** Rendering mode for this layer (2-D). */
-  cmode?: ComplexMode;
-  /** Color autoscaling (2-D). */
-  autoz?: AutoscaleMode;
-  /** Minimum of the color range (2-D). */
-  zmin?: number;
-  /** Maximum of the color range (2-D). */
-  zmax?: number;
 
   [key: string]: unknown;
 }

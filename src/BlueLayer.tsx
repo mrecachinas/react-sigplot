@@ -1,4 +1,4 @@
-import { layerSettings } from './layerSettings.js';
+import { layerSettings, needsNewLayer } from './layerSettings.js';
 import type { BlueHeader, DataHeader, LayerOptions } from './plot.js';
 import { useLayer } from './useLayer.js';
 import { copyOf, propChanged } from './utils.js';
@@ -24,10 +24,21 @@ export default function BlueLayer({
   options,
   layerOptions,
 }: BlueLayerProps) {
-  useLayer(
+  useLayer<BlueLayerProps>(
     { data, options, layerOptions },
     {
-      recreateKey: data,
+      replaces: (p, prev) => {
+        const layerType = p.layerOptions?.layerType;
+        return (
+          p.data !== prev.data ||
+          layerType !== prev.layerOptions?.layerType ||
+          needsNewLayer(prev.options, p.options) ||
+          // Rows drawn as separate traces can only be rebuilt together.
+          (layerType === '1D' &&
+            p.data.class === 2 &&
+            propChanged(prev.options, p.options))
+        );
+      },
       create: (plot, p) => {
         // Keep BlueHeader methods and the sample buffer, not another plot's UUID.
         const header: BlueHeader = Object.assign(

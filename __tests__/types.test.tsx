@@ -4,6 +4,7 @@ import type {
   DataHeader,
   LayerOptions,
   MtagEvent,
+  Plot,
   PlotEventHandler,
   PlotOptions,
 } from '../src';
@@ -36,10 +37,27 @@ it('types known options and allows unlisted ones', () => {
     .toEqualTypeOf<MtagEvent>();
   expectTypeOf<PlotEventHandler<'zoom'>>().parameter(0).toEqualTypeOf<Event>();
 
-  void [plot, badAction, badAutox, header, badHeader, layer, badLayer];
+  const usePlotApi = (instance: Plot) => {
+    instance.zoom({ x: 0, y: 1 }, { x: 1, y: 0 });
+    instance.unzoom();
+    instance.rescale();
+    instance.redraw();
+  };
+
+  void [
+    usePlotApi,
+    plot,
+    badAction,
+    badAutox,
+    header,
+    badHeader,
+    layer,
+    badLayer,
+  ];
   void (
     <SigPlot options={{ nogrid: true }} onMtag={(e) => e.w}>
       <ArrayLayer data={[1]} layerOptions={{ thick: -1 }} />
+      <ArrayLayer data={[new Float32Array(2), new Float32Array(2)]} />
     </SigPlot>
   );
 });

@@ -33,8 +33,23 @@ const m = sigplot.m as {
   initialize(data: ArrayLike<number>, overrides?: object): BlueHeader;
 };
 
-export function blueHeader(data: ArrayLike<number>): BlueHeader {
-  return m.initialize(data, {});
+export function blueHeader(
+  data: ArrayLike<number>,
+  overrides: object = {},
+): BlueHeader {
+  return m.initialize(data, overrides);
+}
+
+/** The axis limits of the unzoomed view. */
+export function baseView(plot: Plot) {
+  return (
+    plot._Mx.stk as Record<'xmin' | 'xmax' | 'ymin' | 'ymax', number>[]
+  )[0];
+}
+
+/** Samples in a 1-D stream's frame. */
+export function frame(plot: Plot, index = 0): number[] {
+  return Array.from(new Float64Array(plot._Gx.lyr[index].ybuf as ArrayBuffer));
 }
 
 /** Dispatches a sigplot-style event (a plain `Event` with extra fields). */

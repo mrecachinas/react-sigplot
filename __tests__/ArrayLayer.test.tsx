@@ -1,9 +1,9 @@
 import { act } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ArrayLayer } from '../src';
+import { ArrayLayer, type LayerOptions } from '../src';
 import { Plot } from '../src/plot';
-import { createPlot, range, renderWithPlot } from './helpers';
+import { baseView, createPlot, range, renderWithPlot } from './helpers';
 
 describe('<ArrayLayer />', () => {
   afterEach(() => {
@@ -230,5 +230,201 @@ describe('<ArrayLayer />', () => {
 
     unmount();
     expect(plot._Gx.lyr).toHaveLength(0);
+  });
+
+  it.each([
+    ['color', 'red'],
+    ['display', false],
+    ['fillStyle', 'red'],
+    ['line', 1],
+    ['name', 'signal'],
+    ['opacity', 0.5],
+    ['radius', 8],
+    ['symbol', 2],
+    ['thick', 5],
+  ])('updates %s in place and restores its default', (key, value) => {
+    const plot = createPlot();
+    const data = [1, 2, 3];
+    const { rerender } = renderWithPlot(plot, <ArrayLayer data={data} />);
+    const layer = plot._Gx.lyr[0];
+    const initial = layer[key];
+
+    rerender(<ArrayLayer data={data} layerOptions={{ [key]: value }} />);
+    expect(layer[key]).toBe(value);
+    rerender(<ArrayLayer data={data} />);
+    expect(layer[key]).toBe(initial);
+    expect(plot._Gx.lyr).toEqual([layer]);
+  });
+
+  it('restores the raster settings sigplot applies itself', () => {
+    const plot = createPlot();
+    const rows = [
+      [1, 2],
+      [3, 4],
+    ];
+    const { rerender } = renderWithPlot(plot, <ArrayLayer data={rows} />);
+    const settings = () => {
+      const { xcompression, drawmode, xmax, ymax } = plot._Gx.lyr[0];
+      return { xcompression, drawmode, xmax, ymax };
+    };
+    const initial = settings();
+    rerender(
+      <ArrayLayer
+        data={[...rows, [5, 6]]}
+        layerOptions={{
+          xcmp: 'max',
+          drawmode: 'falling',
+          drawdirection: 'horizontal',
+        }}
+      />,
+    );
+    expect(settings()).toMatchObject({ xcompression: 3, drawmode: 'falling' });
+    rerender(<ArrayLayer data={rows} />);
+    expect(settings()).toEqual(initial);
+  });
+
+  it('restores the automatic color of a trace mounted with its own', () => {
+    const plot = createPlot();
+    const data = [1, 2, 3];
+    const tree = (color?: string) => (
+      <>
+        <ArrayLayer data={data} />
+        <ArrayLayer data={data} layerOptions={{ color }} />
+      </>
+    );
+    const reference = createPlot();
+    renderWithPlot(reference, tree());
+    const { rerender } = renderWithPlot(plot, tree('red'));
+    rerender(tree());
+    expect(plot._Gx.lyr[1].color).toBe(reference._Gx.lyr[1].color);
+  });
+
+  it('updates every trace when rows are drawn as lines', () => {
+    const plot = createPlot();
+    const rows = [
+      [1, 2],
+      [3, 4],
+    ];
+    const tree = (layerOptions: LayerOptions) => (
+      <ArrayLayer
+        data={rows}
+        layerOptions={{ layerType: '1D', ...layerOptions }}
+      />
+    );
+    const { rerender } = renderWithPlot(plot, tree({}));
+    const get = (key: string) => plot._Gx.lyr.map((layer) => layer[key]);
+    const names = get('name');
+    const colors = get('color');
+
+    rerender(tree({ color: 'red', name: 'row' }));
+    expect(get('color')).toEqual(['red', 'red']);
+    expect(get('name')).toEqual(['row.001', 'row.002']);
+    rerender(tree({ name: ['a', 'b'] }));
+    expect(get('color')).toEqual(colors);
+    expect(get('name')).toEqual(['a', 'b']);
+    rerender(tree({}));
+    expect(get('name')).toEqual(names);
+  });
+
+  it('keeps showing real data when the frame size or the data changes', () => {
+    const plot = createPlot();
+    const tree = (data: number[], framesize?: number) => (
+      <ArrayLayer data={data} layerOptions={{ framesize }} />
+    );
+    const shown = () => {
+      const { ypoint, size } = plot._Gx.lyr[0];
+      return Array.from(ypoint ?? []).slice(0, size);
+    };
+    const data = [1, 2, 3, 4];
+    const { rerender } = renderWithPlot(plot, tree(data));
+    rerender(tree(data, 2));
+    expect(shown()).toEqual([1, 2]);
+    rerender(tree([5, 6, 7, 8], 2));
+    expect(shown()).toEqual([5, 6]);
+    rerender(tree([5, 6, 7, 8]));
+    expect(shown()).toEqual([5, 6, 7, 8]);
+  });
+
+  it('leaves hidden layers out of the axes but keeps their data current', () => {
+    const plot = createPlot();
+    const small = [1, 2, 3];
+    const tree = (large: number[], display: boolean) => (
+      <>
+        <ArrayLayer data={small} />
+        <ArrayLayer data={large} layerOptions={{ display }} />
+      </>
+    );
+    const { rerender } = renderWithPlot(plot, tree([100, 200], false));
+    expect(baseView(plot).ymax).toBeLessThan(4);
+    rerender(tree([300, 400], false));
+    expect(baseView(plot).ymax).toBeLessThan(4);
+    rerender(tree([300, 400], true));
+    expect(baseView(plot).ymax).toBeGreaterThan(400);
+  });
+
+  it('keeps valid axes while its only layer is hidden', () => {
+    const plot = createPlot();
+    const tree = (data: number[]) => (
+      <ArrayLayer data={data} layerOptions={{ display: false }} />
+    );
+    const { rerender } = renderWithPlot(plot, tree([1, 2, 3]));
+    rerender(tree([4, 5, 6]));
+    expect(Object.values(baseView(plot)).every(Number.isFinite)).toBe(true);
+  });
+
+  it('loads all of its data when mounted while zoomed in', () => {
+    const plot = createPlot();
+    const data = range(100, 1);
+    const tree = (more: boolean) => (
+      <>
+        <ArrayLayer data={data} />
+        {more && <ArrayLayer data={data} />}
+      </>
+    );
+    const { rerender } = renderWithPlot(plot, tree(false));
+    plot.zoom({ x: 10, y: 80 }, { x: 40, y: 20 });
+    rerender(tree(true));
+    expect(plot._Mx.level).toBe(1);
+    expect(plot._Gx.lyr[1].size).toBe(100);
+  });
+
+  it('keeps the zoom when rows drawn as lines are rebuilt', () => {
+    const plot = createPlot();
+    const tree = (scale: number) => (
+      <ArrayLayer
+        data={[range(100, scale), range(100, scale)]}
+        layerOptions={{ layerType: '1D' }}
+      />
+    );
+    const { rerender } = renderWithPlot(plot, tree(1));
+    plot.zoom({ x: 10, y: 80 }, { x: 40, y: 20 });
+    rerender(tree(5));
+    expect(plot._Mx.level).toBe(1);
+    plot.unzoom();
+    expect(baseView(plot).ymax).toBeGreaterThan(5 * 99);
+  });
+
+  it('accepts typed-array rows and follows their width', () => {
+    const plot = createPlot();
+    const rows = (width: number) => [
+      new Float32Array(width),
+      new Float32Array(width),
+    ];
+    const { rerender } = renderWithPlot(plot, <ArrayLayer data={rows(2)} />);
+    rerender(<ArrayLayer data={rows(3)} />);
+    expect(plot._Gx.lyr).toHaveLength(1);
+    expect(plot._Gx.lyr[0].hcb).toMatchObject({ subsize: 3, size: 2 });
+  });
+
+  it('applies new units and drops removed header fields', () => {
+    const plot = createPlot();
+    const data = [1, 2, 3];
+    const { rerender } = renderWithPlot(
+      plot,
+      <ArrayLayer data={data} options={{ xunits: 'Time', xdelta: 2 }} />,
+    );
+    rerender(<ArrayLayer data={data} options={{ xunits: 'Frequency' }} />);
+    expect(plot._Gx.lyr).toHaveLength(1);
+    expect(plot._Gx.lyr[0]).toMatchObject({ xlab: 3, xdelta: 1 });
   });
 });

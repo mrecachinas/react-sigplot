@@ -28,7 +28,7 @@ export default function WebsocketLayer({
   useLayer(
     { wsurl, overrides, layerOptions: options },
     {
-      recreateKey: wsurl,
+      replaces: (p, prev) => p.wsurl !== prev.wsurl,
       create: (plot, p) => {
         const settings = streamSettings(p.overrides, p.layerOptions);
         const socket = new WebSocket(p.wsurl, 'plot-data');

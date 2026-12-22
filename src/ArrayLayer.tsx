@@ -1,15 +1,58 @@
-import { layerSettings } from './layerSettings.js';
-import type { DataHeader, LayerOptions, PlotData } from './plot.js';
+import { isRaster, layerSettings, needsNewLayer } from './layerSettings.js';
+import type { DataHeader, LayerOptions, PlotData, RasterRows } from './plot.js';
 import { useLayer } from './useLayer.js';
 import { copyOf, propChanged } from './utils.js';
 
 export interface ArrayLayerProps {
   /** 1-D data, or an array of rows for a 2-D raster. */
-  data?: PlotData | ReadonlyArray<ReadonlyArray<number>>;
+  data?: PlotData | RasterRows;
   /** Data header overrides (e.g. `{ type: 2000, subsize: 100 }`). */
   options?: DataHeader;
   /** Layer settings (e.g. `{ framesize: 1000 }`). */
   layerOptions?: LayerOptions;
+}
+
+type Data = ArrayLayerProps['data'];
+
+function rowsOf(data: Data): RasterRows | undefined {
+  if (!Array.isArray(data)) return undefined;
+  return Array.isArray(data[0]) || ArrayBuffer.isView(data[0])
+    ? data
+    : undefined;
+}
+
+function drawsRaster({ data, options }: ArrayLayerProps) {
+  return isRaster(options) || rowsOf(data) !== undefined;
+}
+
+/** `reload` works out the width of plain rows, but not of typed-array rows. */
+function typedRowWidth(data: Data) {
+  const row = rowsOf(data)?.[0];
+  return ArrayBuffer.isView(row) ? row.length : undefined;
+}
+
+function replaces(props: ArrayLayerProps, previous: ArrayLayerProps) {
+  const { data, options, layerOptions } = props;
+  const raster = drawsRaster(props);
+  if (
+    raster !== drawsRaster(previous) ||
+    layerOptions?.layerType !== previous.layerOptions?.layerType ||
+    needsNewLayer(previous.options, options)
+  ) {
+    return true;
+  }
+  const newData = data !== previous.data;
+  // Rows drawn as separate traces can only be rebuilt together.
+  if (raster && layerOptions?.layerType === '1D') {
+    return newData || propChanged(previous.options, options);
+  }
+  // reload drops a custom frame size.
+  return (
+    newData &&
+    (raster
+      ? typedRowWidth(data) !== typedRowWidth(previous.data)
+      : layerOptions?.framesize !== undefined)
+  );
 }
 
 /**
@@ -24,16 +67,10 @@ export default function ArrayLayer({
   options,
   layerOptions,
 }: ArrayLayerProps) {
-  const raster =
-    options?.type === 2000 ||
-    (options?.subsize ?? 1) > 1 ||
-    (Array.isArray(data) && Array.isArray(data[0]));
-  // reload cannot change the renderer or rebuild a group of row traces.
-  const multiTrace = raster && layerOptions?.layerType === '1D';
-  useLayer(
+  useLayer<ArrayLayerProps>(
     { data, options, layerOptions },
     {
-      recreateKey: multiTrace ? data : `${raster}:${layerOptions?.layerType}`,
+      replaces,
       create: (plot, p) =>
         plot.overlay_array(
           p.data,

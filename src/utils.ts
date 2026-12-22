@@ -53,3 +53,12 @@ export function propChanged(prev: unknown, next: unknown): boolean {
   if (Object.is(prev, next)) return false;
   return !(isPlainObject(prev) && isPlainObject(next) && sameValue(prev, next));
 }
+
+/** Keys whose values differ. A missing key and `undefined` are the same. */
+export function changedKeys(prev: object = {}, next: object = {}): string[] {
+  const a = prev as Record<string, unknown>;
+  const b = next as Record<string, unknown>;
+  return Object.keys({ ...a, ...b }).filter(
+    (key) => !sameValue(a[key], b[key], key),
+  );
+}

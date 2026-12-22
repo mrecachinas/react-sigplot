@@ -1,6 +1,11 @@
 import sigplot from 'sigplot';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ArrayLayer, type BlueHeader, HrefLayer, type PlotLayer } from '../src';
+import {
+  ArrayLayer,
+  type BlueHeader,
+  HrefLayer,
+  type LayerOptions,
+} from '../src';
 import { Plot } from '../src/plot';
 import { blueHeader, createPlot, renderWithPlot } from './helpers';
 
@@ -74,21 +79,6 @@ describe('<HrefLayer />', () => {
     expect(removeLayer).not.toHaveBeenCalled();
   });
 
-  it('changes layer settings when options change', () => {
-    const plot = createPlot();
-    const layer = { change_settings: vi.fn() } as PlotLayer;
-    const getLayer = vi
-      .spyOn(Plot.prototype, 'get_layer')
-      .mockReturnValue(layer);
-    const { rerender } = renderWithPlot(plot, <HrefLayer href="a.tmp" />);
-    rerender(<HrefLayer href="a.tmp" options={{ drawmode: 'righttoleft' }} />);
-    expect(getLayer).toHaveBeenCalledWith('href-0');
-    expect(layer.change_settings).toHaveBeenCalledWith({
-      drawmode: 'righttoleft',
-    });
-    expect(plot.overlay_href).toHaveBeenCalledTimes(1);
-  });
-
   it('removes every layer it created on unmount', () => {
     vi.mocked(Plot.prototype.overlay_href).mockReturnValue(['a', 'b']);
     const plot = createPlot();
@@ -99,26 +89,43 @@ describe('<HrefLayer />', () => {
   });
 });
 
+function mockReader(kind: 'bluefile' | 'matfile') {
+  const readers = sigplot[kind] as Record<
+    string,
+    {
+      prototype: {
+        read_http(url: string, complete: (file: BlueHeader) => void): void;
+      };
+    }
+  >;
+  const reader =
+    readers[kind === 'matfile' ? 'MatFileReader' : 'BlueFileReader'];
+  return vi.spyOn(reader.prototype, 'read_http').mockImplementation(() => {});
+}
+
 describe('delayed file reads', () => {
   afterEach(() => vi.restoreAllMocks());
+
+  it('changes the settings of every loaded file', () => {
+    const read = mockReader('bluefile');
+    const plot = createPlot();
+    const tree = (options: LayerOptions) => (
+      <HrefLayer href="a.tmp|b.tmp" options={options} />
+    );
+    const { rerender } = renderWithPlot(plot, tree({ name: 'file' }));
+    for (const [, complete] of read.mock.calls) complete(blueHeader([1, 2]));
+    const get = (key: string) => plot._Gx.lyr.map((layer) => layer[key]);
+    expect(get('name')).toEqual(['file', 'file']);
+    rerender(tree({ name: 'file', display: false }));
+    expect(get('display')).toEqual([false, false]);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
 
   it.each([
     'bluefile',
     'matfile',
   ] as const)('owns the actual %s layer until cleanup', (kind) => {
-    const readers = sigplot[kind] as Record<
-      string,
-      {
-        prototype: {
-          read_http(url: string, complete: (file: BlueHeader) => void): void;
-        };
-      }
-    >;
-    const reader =
-      readers[kind === 'matfile' ? 'MatFileReader' : 'BlueFileReader'];
-    const read = vi
-      .spyOn(reader.prototype, 'read_http')
-      .mockImplementation(() => {});
+    const read = mockReader(kind);
     const plot = createPlot();
     const first = vi.fn();
     const latest = vi.fn();

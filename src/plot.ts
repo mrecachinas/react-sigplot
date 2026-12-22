@@ -19,6 +19,9 @@ export type LayerId = string;
 /** 1-D numeric data: plain arrays, typed arrays, or a raw ArrayBuffer. */
 export type PlotData = ArrayLike<number> | ArrayBuffer;
 
+/** 2-D data as an array of rows (plain or typed arrays). */
+export type RasterRows = ReadonlyArray<ArrayLike<number>>;
+
 /** A Bluefile header control block (e.g. from `sigplot.m.initialize`). */
 export type BlueHeader = Record<string, unknown>;
 
@@ -29,21 +32,55 @@ export interface PlotLayer {
   [key: string]: unknown;
 }
 
+/** @internal Fields of a sigplot layer that this wrapper reads or sets. */
+export interface NativeLayer extends PlotLayer {
+  hcb: Record<string, unknown>;
+  name?: string | string[];
+  color?: unknown;
+  display?: boolean;
+  size: number;
+  position?: number;
+  drawmode?: string;
+  /** Transfer length: how much a pipe reads at once. Unset reads it all. */
+  tle?: number;
+  imin?: number;
+  ybuf?: ArrayBuffer | null;
+  ybufn?: number;
+  ypoint: ArrayLike<number> | null;
+  push?(data: ArrayLike<number>, header?: DataHeader, sync?: boolean): boolean;
+  reload?(data: unknown, header?: DataHeader): unknown;
+}
+
+/** A point in data coordinates. */
+export interface PlotPoint {
+  x: number;
+  y: number;
+}
+
 export interface PlotPlugin {
   init(plot: Plot, canvas: HTMLCanvasElement): void;
   dispose?(): void;
   refresh?(canvas: HTMLCanvasElement): void;
 }
 
-/** The subset of the sigplot `Plot` API used by react-sigplot. */
+/** The commonly used parts of the sigplot `Plot` API. */
 export interface Plot {
   change_settings(settings: PlotOptions): void;
   checkresize(): void;
+  /** Redraws the plot on the next animation frame. */
   refresh(): void;
+  /** Redraws overlays such as plugins and crosshairs, but not the data. */
+  redraw(): void;
+  /** Fits the axes to the data, unless the user has zoomed in. */
+  rescale(): void;
+  /** Zooms to the box between two opposite corners. */
+  zoom(from: PlotPoint, to: PlotPoint, continuous?: boolean): void;
+  /** Undoes the given number of zoom levels, or all of them. */
+  unzoom(levels?: number): void;
   enable_listeners(): void;
   disable_listeners(): void;
   overlay_array(
-    data: PlotData | ReadonlyArray<ReadonlyArray<number>> | null | undefined,
+    data: PlotData | RasterRows | null | undefined,
     overrides?: DataHeader,
     layerOptions?: LayerOptions,
   ): LayerId;
@@ -70,7 +107,7 @@ export interface Plot {
   ): void;
   reload(
     layer: LayerId,
-    data: PlotData | ReadonlyArray<ReadonlyArray<number>>,
+    data: PlotData | RasterRows,
     hdrmod?: DataHeader,
     rsync?: boolean,
   ): void;
@@ -78,6 +115,19 @@ export interface Plot {
   get_layer(layer: LayerId): PlotLayer | null;
   /** @internal sigplot uses this for both trace and header lookups. */
   get_lyrn(layer: LayerId): number;
+  /** @internal Every trace of a layer; type 2000 data drawn as 1-D has many. */
+  get_traces(layer: LayerId): NativeLayer[];
+  /** @internal Swaps a layer, keeping its draw order, colors, and the zoom. */
+  replace_layer(
+    layer: LayerId,
+    create: () => LayerId | undefined,
+  ): LayerId | undefined;
+  /** @internal Default for a layer setting, as if it had never been given. */
+  layer_default(layer: NativeLayer, key: string): unknown;
+  /** @internal Makes a static trace read its samples again. */
+  reread(layer: NativeLayer, framesize?: number): void;
+  /** @internal Fits the unzoomed view to the visible layers. */
+  fit_layers(): void;
   remove_layer(layer: LayerId): void;
   deoverlay(layer?: LayerId | number): void;
   add_plugin(plugin: PlotPlugin, zorder?: number): void;
@@ -93,18 +143,17 @@ export interface Plot {
         })
       | null
     >;
-    lyr: Array<
-      PlotLayer & {
-        hcb: Record<string, unknown>;
-        ybuf?: ArrayBuffer | null;
-        ypoint: ArrayLike<number> | null;
-        size: number;
-        drawmode?: string;
-      }
-    >;
+    HCB: LayerId[];
+    /** Nonzero pauses drawing. */
+    hold: number;
+    /** Bit 0 autoscales the minimum of the color range, bit 1 the maximum. */
+    autoz: number;
+    lyr: NativeLayer[];
     plugins: Array<{ impl: PlotPlugin; zorder: number }>;
     [key: string]: unknown;
   };
+  /** @internal sigplot's internal canvas state. */
+  _Mx: { level: number; [key: string]: unknown };
 }
 
 export interface PlotConstructor {
@@ -113,10 +162,22 @@ export interface PlotConstructor {
 }
 
 const NativePlot = sigplot.Plot as PlotConstructor;
-const m = sigplot.m as { initialize(data: unknown): BlueHeader };
+type LayerConstructor = new (plot: Plot) => NativeLayer;
+const Layer1D = sigplot.Layer1D as LayerConstructor;
+const Layer2D = sigplot.Layer2D as LayerConstructor;
+const m = sigplot.m as {
+  initialize(data: unknown): BlueHeader;
+  trim_name(path: string): string;
+};
+
+// The color sigplot picked for each trace, for when `color` is removed.
+const autoColors = new WeakMap<NativeLayer, unknown>();
 
 // Keep sigplot 3.x compatibility fixes local to plots created by this wrapper.
 export const Plot: PlotConstructor = class extends NativePlot {
+  /** Colors the next layer takes over from the one it replaces. */
+  private inheritedColors: unknown[] = [];
+
   get_lyrn(id: LayerId) {
     const index = super.get_lyrn(id);
     const { HCB_UUID, lyr } = this._Gx;
@@ -125,6 +186,129 @@ export const Plot: PlotConstructor = class extends NativePlot {
     // the registration first and needs the original header index instead.
     if (!header || lyr[index]?.hcb === header) return index;
     return lyr.findIndex((layer) => layer.hcb === header);
+  }
+
+  get_traces(id: LayerId) {
+    const header = this._Gx.HCB_UUID[id];
+    return header ? this._Gx.lyr.filter((layer) => layer.hcb === header) : [];
+  }
+
+  layer_default(layer: NativeLayer, key: string) {
+    if (key === 'color') return autoColors.get(layer);
+    if (key === 'name') {
+      const file = layer.hcb.file_name;
+      return file
+        ? m.trim_name(String(file))
+        : `layer_${this._Gx.lyr.indexOf(layer)}`;
+    }
+    if (key === 'framesize') {
+      const { pipe, class: type, subsize, size } = layer.hcb;
+      return pipe || type === 2 ? subsize : size;
+    }
+    const pristine = new (layer instanceof Layer2D ? Layer2D : Layer1D)(this);
+    return pristine[key === 'xcmp' ? 'xcompression' : key];
+  }
+
+  reread(layer: NativeLayer, framesize?: number) {
+    if (!(layer instanceof Layer1D) || layer.hcb.pipe) return;
+    // A static trace never reads more samples at once than its buffer holds,
+    // and sigplot sizes that for the part of the data in view at the time.
+    const full = framesize ?? Number(this.layer_default(layer, 'framesize'));
+    const length = Math.min(full, Number(this._Gx.bufmax));
+    const bytes = length * Number(layer.skip) * Float64Array.BYTES_PER_ELEMENT;
+    layer.size = full;
+    if (!layer.ybuf || layer.ybuf.byteLength < bytes) {
+      layer.ybuf = new ArrayBuffer(bytes);
+    }
+    // reload() also marks the samples as stale this way.
+    layer.ybufn = undefined;
+    layer.imin = -1;
+  }
+
+  rescale() {
+    const { lyr } = this._Gx;
+    // sigplot sets the axis limits to undefined if every layer is hidden.
+    if (lyr.length && lyr.every((layer) => layer.display === false)) {
+      this.refresh();
+    } else {
+      super.rescale();
+    }
+  }
+
+  fit_layers() {
+    // rescale() does nothing while zoomed in, which leaves stale limits
+    // behind for the user to zoom back out to.
+    const { level } = this._Mx;
+    this._Mx.level = 0;
+    this.rescale();
+    this._Mx.level = level;
+  }
+
+  replace_layer(id: LayerId, create: () => LayerId | undefined) {
+    const { HCB, lyr } = this._Gx;
+    const old = this.get_traces(id);
+    const slot = HCB.indexOf(id);
+    if (!old.length || slot < 0) {
+      this.remove_layer(id);
+      return create();
+    }
+    // Set aside this layer and those above it so that the new one is added in
+    // its place. Its header stays registered: adding a layer to an empty plot
+    // would reset the zoom.
+    const index = lyr.indexOf(old[0]);
+    const above = lyr.splice(index);
+    const { level } = this._Mx;
+    if (old[0] instanceof Layer1D) {
+      this.inheritedColors = old.map((layer) => autoColors.get(layer));
+    }
+    // sigplot draws a new layer right away, but fit_layers() below makes that
+    // image out of date. Pipes need the draw to set up their buffers.
+    const { hold } = this._Gx;
+    if (!old[0].hcb.pipe) this._Gx.hold = 1;
+    let next: LayerId | undefined;
+    try {
+      next = create();
+    } finally {
+      this._Gx.hold = hold;
+      this.inheritedColors = [];
+      lyr.push(...above);
+    }
+    if (next != null) {
+      HCB.splice(HCB.indexOf(next), 1);
+      HCB.splice(slot, 0, next);
+    }
+    this.remove_layer(id);
+    this._Mx.level = level;
+    if (old[0] instanceof Layer2D !== lyr[index] instanceof Layer2D) {
+      // Traces and rasters differ in what the axes mean and which way is up.
+      this.unzoom();
+      const raster = lyr.filter((layer) => layer instanceof Layer2D).at(-1);
+      this._Mx.origin = raster?.preferred_origin ?? 1;
+    }
+    // Pick the color range again, as sigplot does for the first layer.
+    if (this._Gx.autoz & 1) this._Gx.zmin = undefined;
+    if (this._Gx.autoz & 2) this._Gx.zmax = undefined;
+    this.fit_layers();
+    return next;
+  }
+
+  overlay_bluefile(header: BlueHeader, options: LayerOptions = {}) {
+    // sigplot can't scale a plot whose only layer is hidden, so add the layer
+    // first and hide it afterwards. It also edits the options, which
+    // overlay_href shares between files, so pass a copy.
+    const { color, display, ...rest } = options;
+    const id = super.overlay_bluefile(header, rest);
+    const traces = id == null ? [] : this.get_traces(id);
+    for (const [i, layer] of traces.entries()) {
+      const inherited = layer instanceof Layer1D && this.inheritedColors[i];
+      const auto = inherited || layer.color;
+      autoColors.set(layer, auto);
+      layer.color = color ?? auto;
+      if (display === false) layer.display = false;
+      this.reread(layer, options.framesize);
+    }
+    if (display === false) this.fit_layers();
+    return id;
   }
 
   headermod(id: LayerId, header: DataHeader) {
@@ -143,6 +327,19 @@ export const Plot: PlotConstructor = class extends NativePlot {
     const header = m.initialize(file.dview);
     header._uuid = file._uuid;
     return this.overlay_bluefile(header, options);
+  }
+
+  reload(
+    id: LayerId,
+    data: PlotData | RasterRows,
+    header?: DataHeader,
+    rsync?: boolean,
+  ) {
+    const layer = this.get_layer(id) as NativeLayer | null;
+    // Hidden layers don't take part in scaling; see fit_layers().
+    if (layer?.display === false) layer.reload?.(data, header);
+    else super.reload(id, data, header, rsync);
+    if (layer && this._Mx.level > 0) this.reread(layer);
   }
 
   push(

@@ -1,7 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BlueLayer } from '../src';
+import { ArrayLayer, BlueLayer } from '../src';
 import { Plot } from '../src/plot';
-import { blueHeader, createPlot, renderWithPlot } from './helpers';
+import {
+  baseView,
+  blueHeader,
+  createPlot,
+  range,
+  renderWithPlot,
+} from './helpers';
 
 describe('<BlueLayer />', () => {
   afterEach(() => {
@@ -38,6 +44,39 @@ describe('<BlueLayer />', () => {
     expect(reload).not.toHaveBeenCalled();
     expect(plot._Gx.lyr).toHaveLength(1);
     expect(plot._Gx.lyr[0].ypoint).toEqual(new Float64Array([4, 5]));
+  });
+
+  it('keeps its place, color, and scaling when the data changes', () => {
+    const plot = createPlot();
+    const line = [1, 2, 3, 4];
+    const tree = (scale: number) => (
+      <>
+        <BlueLayer data={blueHeader(range(16, scale), { subsize: 4 })} />
+        <BlueLayer data={blueHeader(range(4, scale))} />
+        <ArrayLayer data={line} />
+      </>
+    );
+    const { rerender } = renderWithPlot(plot, tree(1));
+    const describeLayers = () =>
+      plot._Gx.lyr.map((layer) => [layer.hcb.subsize, layer.color]);
+    const before = describeLayers();
+    rerender(tree(100));
+    expect(describeLayers()).toEqual(before);
+    expect(plot._Gx.HCB.map((id) => plot.get_traces(id)[0])).toEqual(
+      plot._Gx.lyr,
+    );
+    expect(baseView(plot).ymax).toBeGreaterThan(300);
+  });
+
+  it('keeps the zoom when the data of the only layer changes', () => {
+    const plot = createPlot();
+    const tree = (scale: number) => (
+      <BlueLayer data={blueHeader(range(100, scale))} />
+    );
+    const { rerender } = renderWithPlot(plot, tree(1));
+    plot.zoom({ x: 10, y: 80 }, { x: 40, y: 20 });
+    rerender(tree(2));
+    expect(plot._Mx.level).toBe(1);
   });
 
   it('headermods when options change', () => {

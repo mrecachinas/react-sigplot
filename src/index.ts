@@ -36,6 +36,8 @@ export type {
   PlotLayer,
   PlotOptions,
   PlotPlugin,
+  PlotPoint,
+  RasterRows,
   Units,
 } from './plot.js';
 export type { SigPlotProps } from './SigPlot.js';

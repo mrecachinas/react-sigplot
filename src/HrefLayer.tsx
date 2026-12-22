@@ -59,7 +59,9 @@ export default function HrefLayer({
     const { ids, settings } = request.current;
     for (const key of Object.keys(settings)) delete settings[key];
     Object.assign(settings, layerSettings(options));
-    for (const id of ids) updateSettings(plot, id, previous, options);
+    for (const id of ids) {
+      updateSettings(plot, id, layerSettings(previous), layerSettings(options));
+    }
   }, [plot, options, onload]);
   return null;
 }
