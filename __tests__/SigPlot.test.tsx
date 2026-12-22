@@ -133,6 +133,24 @@ describe('<SigPlot />', () => {
     expect(capturedPlot?._Gx.autol).toBe(200);
   });
 
+  it('keeps the zoom when an unrelated option changes', () => {
+    const ref = createRef<Plot>();
+    const data = range(100, 1);
+    const tree = (legend: boolean) => (
+      <SigPlot ref={ref} options={{ xmin: 0, xmax: 99, ymin: 0, legend }}>
+        <ArrayLayer data={data} />
+      </SigPlot>
+    );
+    const { rerender } = render(tree(false));
+    const plot = ref.current as Plot;
+    plot.zoom({ x: 10, y: 80 }, { x: 40, y: 20 });
+    const view = () => ({ ...(plot._Mx.stk as object[])[plot._Mx.level] });
+    const zoomed = view();
+    rerender(tree(true));
+    expect(plot._Gx.legend).toBe(true);
+    expect(view()).toEqual(zoomed);
+  });
+
   it('renders child layers', () => {
     vi.spyOn(Plot.prototype, 'overlay_href').mockReturnValue('href-layer');
     const data = range(1001);

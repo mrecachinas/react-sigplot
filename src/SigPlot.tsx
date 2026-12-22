@@ -12,7 +12,7 @@ import { type MtagEvent, usePlotListener } from './events.js';
 import type { Plot, PlotOptions } from './plot.js';
 import { SigPlotContext } from './SigPlotContext.js';
 import { useRuntime } from './useRuntime.js';
-import { copyOf, propChanged } from './utils.js';
+import { changedKeys, copyOf } from './utils.js';
 
 export interface SigPlotProps {
   children?: ReactNode;
@@ -20,7 +20,10 @@ export interface SigPlotProps {
   width?: number;
   display?: CSSProperties['display'];
   styles?: CSSProperties;
-  /** Plot settings, passed to the `Plot` constructor and `change_settings`. */
+  /**
+   * Plot settings. Only the ones that change are applied after mount. Removing
+   * one leaves it as it was, so set it to its new value instead.
+   */
   options?: PlotOptions;
   /**
    * Called on a mouse "tag": a click, or a ctrl/⌘-drag, which also reports
@@ -91,9 +94,16 @@ export default function SigPlot({
   }, [plot, height, width]);
 
   useEffect(() => {
-    if (!plot || !propChanged(applied.current.options, options)) return;
+    if (!plot) return;
+    const previous = applied.current.options;
     applied.current = { ...applied.current, options };
-    plot.change_settings(copyOf(options));
+    // Only send what changed: setting an axis limit again, for example, would
+    // undo the user's zoom
+    const settings: PlotOptions = {};
+    for (const key of changedKeys(previous, options)) {
+      if (options[key] !== undefined) settings[key] = options[key];
+    }
+    if (Object.keys(settings).length) plot.change_settings(copyOf(settings));
   }, [plot, options]);
 
   return (
