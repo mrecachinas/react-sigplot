@@ -1,6 +1,6 @@
 react-sigplot
 ===============
-[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0) [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](.github/CONTRIBUTING.md#pull-requests) [![npm version](https://badge.fury.io/js/react-sigplot.svg)](https://badge.fury.io/js/react-sigplot)
+[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0) [![npm version](https://badge.fury.io/js/react-sigplot.svg)](https://badge.fury.io/js/react-sigplot)
 
 SigPlot wrapper component for React 19.
 
@@ -13,7 +13,7 @@ Provides React components that wrap the [SigPlot](https://github.com/LGSInnovati
 ## Requirements
 
 - React 19+
-- sigplot ^3.1.7 (installed automatically)
+- sigplot 3.1.x (installed automatically)
 
 The package can be imported on the server. `<SigPlot>` renders a sized container
 during SSR and loads sigplot in the browser after mounting. The plot and plugin
@@ -22,7 +22,7 @@ act as soon as an instance is ready.
 
 ## Properties
 
-Options props (`options`, `layerOptions`, `overrides`) are compared by value, so inline objects like `options={{ autol: 1 }}` are only re-applied when their contents change. `data` and opaque `user_data` metadata are compared by reference: pass a new array to update the plot, and keep the same array to leave it alone.
+Options props (`options`, `layerOptions`, `overrides`) are compared by value, so inline objects like `options={{ autol: 1 }}` are fine, and only the settings that change are applied. Removing a layer setting restores its default; removing a `<SigPlot>` option leaves it as it was, so set it to its new value instead. `data` and opaque `user_data` metadata are compared by reference: pass a new array to update the plot, and keep the same array to leave it alone.
 
 ### \<SigPlot />
 
@@ -40,7 +40,7 @@ Options props (`options`, `layerOptions`, `overrides`) are compared by value, so
 
 |Property|Type|Default|Explanation|
 |---|---|---|---|
-|`data`|`number[] \| TypedArray \| ArrayBuffer \| number[][]`|`undefined`|Values to plot; an array of rows plots a 2-D raster. Switching dimensions replaces the layer.|
+|`data`|`number[] \| TypedArray \| ArrayBuffer`, or an array of rows|`undefined`|Values to plot; an array of rows (plain or typed arrays) plots a 2-D raster|
 |`options`|`object`|`undefined`|SigPlot data header|
 |`layerOptions`|`object`|`undefined`|SigPlot `Layer` options|
 
@@ -48,13 +48,10 @@ Options props (`options`, `layerOptions`, `overrides`) are compared by value, so
 
 |Property|Type|Default|Explanation|
 |---|---|---|---|
-|`data`|`number[] \| TypedArray \| ArrayBuffer`|`undefined`|Next chunk of data; each new nonempty reference is consumed once|
-|`options`|`DataHeader`|`undefined`|Raw buffers are decoded using `format` (`SF` for Float32 by default). For rasters supply `type: 2000` and a positive integer `subsize`.|
+|`data`|`number[] \| TypedArray \| ArrayBuffer`|`undefined`|Next chunk of data. React can skip chunks that arrive faster than it renders; see [Streaming](#streaming).|
+|`ref`|`Ref<PipeLayerHandle \| null>`|`undefined`|Receives a handle whose `push(chunk)` plots data right away|
+|`options`|`DataHeader`|`undefined`|Raw buffers are decoded using `format` (`SF` for Float32 by default). For rasters supply `type: 2000` and a positive integer `subsize`. Changing the type, format, or units, or removing a field, restarts the stream.|
 |`layerOptions`|`LayerOptions`|`undefined`|1-D streams default to `framesize: 1024`. Changing the frame size or draw mode resets the history; changing color preserves it.|
-
-```tsx
-<PipeLayer data={new Int16Array([1, 2, 3]).buffer} options={{ format: 'SI' }} layerOptions={{ framesize: 3 }} />
-```
 
 ### \<HrefLayer />
 
@@ -68,7 +65,7 @@ Options props (`options`, `layerOptions`, `overrides`) are compared by value, so
 
 |Property|Type|Default|Explanation|
 |---|---|---|---|
-|`data`|`object`|required|Bluefile header control block (HCB); a new header replaces the layer|
+|`data`|`object`|required|Bluefile header control block (HCB)|
 |`options`|`DataHeader`|`undefined`|Overrides applied on mount, when `data` is replaced, and when the overrides change|
 |`layerOptions`|`object`|`undefined`|SigPlot `Layer` options|
 
@@ -77,7 +74,7 @@ Options props (`options`, `layerOptions`, `overrides`) are compared by value, so
 |Property|Type|Default|Explanation|
 |---|---|---|---|
 |`wsurl`|`string`|required|URL to the websocket server; changing it reconnects|
-|`overrides`|`object`|`undefined`|SigPlot data header overrides, read when the connection opens|
+|`overrides`|`object`|`undefined`|SigPlot data header overrides, read when the connection opens. The server can also send header fields, such as `subsize`, as JSON text messages.|
 |`options`|`LayerOptions`|`undefined`|1-D streams default to `framesize: 1024`. Frame sizes must be positive integers.|
 
 ### \<Plugin />
@@ -109,7 +106,7 @@ Callbacks receive copies of this plugin's own boxes, so they're safe to keep in 
 - **`usePlot()`** — Returns the parent `Plot` instance from context. Use this in custom layer or plugin components.
 - **`usePlotEvent(type, handler)`** — Listens for a sigplot event (`'mtag'`, `'zoom'`, `'boxadd'`, …) on the parent plot. The handler can change on every render without re-subscribing.
 - **`SigPlotContext`** — The React context providing the `Plot` instance.
-- Types: `Plot`, `PlotLayer`, `PlotPlugin`, `LayerId`, `PlotData`, `PlotOptions`, `DataHeader`, `LayerOptions`, `BlueHeader`, `HrefOnload`, `Box`, `BoxesPluginOptions`, `BoxesPluginInstance`, `MtagEvent`, `PlotEventMap`, and each component's `*Props`.
+- Types: `Plot`, `PipeLayerHandle`, `PlotLayer`, `PlotPlugin`, `LayerId`, `PlotData`, `PlotOptions`, `DataHeader`, `LayerOptions`, `BlueHeader`, `HrefOnload`, `Box`, `BoxesPluginOptions`, `BoxesPluginInstance`, `MtagEvent`, `PlotEventMap`, and each component's `*Props`.
 
 ### Options
 
@@ -158,6 +155,34 @@ function App() {
   return <SigPlot ref={plotRef} />;
 }
 ```
+
+### Streaming
+
+React batches state updates, so if two chunks arrive before the next render, setting `data` for both only plots the second one. To plot every sample, push chunks through the ref, which also skips the render:
+
+```tsx
+import { useEffect, useRef } from 'react';
+import { PipeLayer, type PipeLayerHandle, SigPlot } from 'react-sigplot';
+
+function Stream({ url }: { url: string }) {
+  const pipe = useRef<PipeLayerHandle | null>(null);
+
+  useEffect(() => {
+    const socket = new WebSocket(url);
+    socket.binaryType = 'arraybuffer';
+    socket.onmessage = (event) => pipe.current?.push(event.data);
+    return () => socket.close();
+  }, [url]);
+
+  return (
+    <SigPlot>
+      <PipeLayer ref={pipe} options={{ format: 'SF' }} />
+    </SigPlot>
+  );
+}
+```
+
+The ref is `null` until the plot has loaded. Setting `data` works well when only the latest chunk matters.
 
 ### Drawing boxes
 
@@ -235,11 +260,6 @@ function MyLayer({ data }: { data: number[] }) {
 
 ## Development
 
-The demo uses a local penny image. Pause or resume the live plots with the
-button above them. To annotate without dragging, choose **Add box**, edit the
-coordinates and dimensions, and choose **Apply**. With reduced motion enabled,
-the demo starts paused.
-
 ```bash
 npm install
 npm run dev       # Start Vite dev server with example app
@@ -280,9 +300,15 @@ The `Plugin` abstract class has been replaced by a `<Plugin plugin={instance} zo
 
 In 0.x a ref to `<SigPlot>` exposed the class instance, so the plot was at `ref.current.plot`. In 1.x the ref receives the `Plot` directly: `ref.current`.
 
+sigplot now loads after the first render, so the ref is still `null` in a parent's mount effect. Use a callback ref, or a child component with `usePlot()`, for one-time setup.
+
+### Streaming with `<PipeLayer data>`
+
+React 16 rendered every state update made outside its own event handlers, so setting `data` from a WebSocket or timer plotted each chunk. React 18 and later batch those updates and skip the chunks in between. If your data can arrive faster than React renders, switch to [pushing through the ref](#streaming).
+
 ### sigplot 3.x
 
-react-sigplot now depends on sigplot `^3.1.7`. The old `^2.0.0-rc20` range actually resolved to `2.0.0-rc9`, because npm sorts prerelease tags as strings (`rc9` > `rc20`).
+react-sigplot now depends on sigplot `~3.1.7`. The old `^2.0.0-rc20` range actually resolved to `2.0.0-rc9`, because npm sorts prerelease tags as strings (`rc9` > `rc20`).
 
 - The `overlay_*` methods return string layer UUIDs instead of numeric indexes, and `reload`/`push` throw if given a number.
 - A file that fails to load is logged instead of shown in an `alert()`.
@@ -292,7 +318,8 @@ react-sigplot now depends on sigplot `^3.1.7`. The old `^2.0.0-rc20` range actua
 - **React 19+ required** — legacy context (`contextTypes`) is no longer supported by React, and `prop-types` is no longer a peer dependency.
 - **Required props** — `href` (`HrefLayer`), `wsurl` (`WebsocketLayer`), and `data` (`BlueLayer`) no longer default to empty values.
 - **Layer updates**:
-  - `BlueLayer` replaces its layer when given a new header instead of calling `reload`.
+  - `BlueLayer` replaces its layer when given a new header instead of calling `reload`. Its draw order, color, and the zoom are kept.
+  - Every layer option can change after mount. 0.x ignored changes to some, such as `display` and `thick`.
   - `WebsocketLayer` reconnects only when `wsurl` changes.
   - A data change sends the header with the same `reload`/`push` call instead of a separate `headermod`.
   - Options objects are compared by value. A new object with the same contents is no longer re-applied, and sigplot receives a copy, so your objects aren't modified.

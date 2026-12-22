@@ -51,7 +51,7 @@
     "format": "biome format --write ."
   },
   "dependencies": {
-    "sigplot": "^3.1.7"
+    "sigplot": "~3.1.7"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.4.8",

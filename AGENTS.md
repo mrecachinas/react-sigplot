@@ -26,29 +26,6 @@ npm run dev         # Vite dev server for example/ (index.html)
 Before finishing a change, run what CI runs: `lint`, `typecheck`, `test`, and
 `build`. CI tests on Node 22, 24, and 26.
 
-## Layout
-
-- `src/index.ts` — Public entry point. Anything exported here is public API.
-- `src/SigPlot.tsx` — Creates the `Plot`, applies size and option changes, and
-  tears it down on unmount.
-- `src/SigPlotContext.ts` — `SigPlotContext` and `usePlot()`.
-- `src/useLayer.ts` — Synchronous overlays: `create`, incremental `update`,
-  and `recreateKey` for changes that replace the layer. `HrefLayer` handles
-  asynchronous file completion separately.
-- `src/layerSettings.ts` — Copies, validates, and applies layer setting deltas.
-- `src/*Layer.tsx`, `src/Plugin.tsx`, `src/BoxesPlugin.tsx` — Components.
-- `src/events.ts` — `usePlotListener` and the public `usePlotEvent` hook.
-- `src/plot.ts` — Typed facade over sigplot's `Plot` and the subset of its API
-  we use.
-- `src/options.ts` — `PlotOptions`, `DataHeader`, and `LayerOptions` types.
-- `src/utils.ts` — `copyOf` (deep copy for sigplot) and `propChanged`.
-- `src/types/sigplot.d.ts` — Ambient module so `import sigplot` resolves;
-  sigplot ships no types.
-- `__tests__/` — Vitest tests; `helpers.tsx` has shared fixtures and
-  `dat/` has sample data files.
-- `example/` — Demo app served by `npm run dev`.
-- `dist/` — Build output. Git-ignored; never commit it.
-
 ## Code conventions
 
 - Formatting and linting are Biome (`biome.json`): 2-space indent, single
@@ -83,6 +60,16 @@ changing a component.
   compared by reference.
 - **Layer IDs are UUID strings.** `reload` and `push` throw if given a
   number.
+- **Changing a layer:** `useLayer` updates it in place, or swaps it with
+  `plot.replace_layer()` when `replaces` says so. Removing and re-adding a
+  layer instead loses its draw order, color, and the zoom.
+  `__tests__/updates.test.tsx` checks that an updated layer looks the same as
+  a newly mounted one; add new props to its cases.
+- **Layer options:** sigplot's own `change_settings` ignores most of them, so
+  go through `updateSettings()`.
+- **Private internals:** the `Plot` subclass in `src/plot.ts` works around bugs
+  in sigplot 3.1.x using its private state, so `package.json` pins `~3.1.7`.
+  Re-check each override before moving to a new minor version.
 - **Teardown:** sigplot has no `destroy()`. `SigPlot` calls
   `disable_listeners()`, clears the element, and calls
   `releaseDetachedContext()`. Don't `setState(null)` in unmount cleanups;
@@ -91,7 +78,8 @@ changing a component.
   only by the constructor and others only by `change_settings`. Mark new
   options accordingly in `src/options.ts`.
 - **PipeLayer** sends the header with every `push`; sigplot only autoscales
-  on header-bearing pushes.
+  on header-bearing pushes. React drops intermediate `data` values, so anything
+  lossless has to go through the ref's `push`.
 - Prefer one `reload`/`push` with the header over a separate `headermod`.
 
 ## Testing
