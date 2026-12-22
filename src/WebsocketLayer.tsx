@@ -6,10 +6,23 @@ import { copyOf } from './utils.js';
 export interface WebsocketLayerProps {
   /** Websocket server URL. Changing it reconnects. */
   wsurl: string;
-  /** Data header overrides, read when the connection opens. */
+  /**
+   * Data header overrides, read when the connection opens. The server can also
+   * send header fields, such as `subsize`, as JSON text messages.
+   */
   overrides?: DataHeader;
   /** Layer settings. The default 1-D frame length is 1024. */
   options?: LayerOptions;
+}
+
+function settings({
+  overrides,
+  layerOptions,
+}: {
+  overrides?: DataHeader;
+  layerOptions?: LayerOptions;
+}) {
+  return streamSettings(overrides, layerOptions);
 }
 
 /**
@@ -29,11 +42,16 @@ export default function WebsocketLayer({
     { wsurl, overrides, layerOptions: options },
     {
       replaces: (p, prev) => p.wsurl !== prev.wsurl,
+      settings,
       create: (plot, p) => {
-        const settings = streamSettings(p.overrides, p.layerOptions);
+        const layerOptions = settings(p);
         const socket = new WebSocket(p.wsurl, 'plot-data');
         try {
-          return plot.overlay_websocket(socket, copyOf(p.overrides), settings);
+          return plot.overlay_websocket(
+            socket,
+            copyOf(p.overrides),
+            layerOptions,
+          );
         } catch (error) {
           socket.close();
           throw error;

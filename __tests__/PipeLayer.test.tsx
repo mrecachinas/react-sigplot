@@ -1,9 +1,9 @@
-import { render } from '@testing-library/react';
-import { createRef, StrictMode } from 'react';
+import { act, render } from '@testing-library/react';
+import { createRef, StrictMode, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ArrayLayer, PipeLayer, SigPlot } from '../src';
+import { ArrayLayer, PipeLayer, type PipeLayerHandle, SigPlot } from '../src';
 import { Plot } from '../src/plot';
-import { createPlot, range, renderWithPlot } from './helpers';
+import { createPlot, frame, range, renderWithPlot } from './helpers';
 
 const header = { type: 2000, subsize: 1000 };
 
@@ -196,5 +196,159 @@ describe('<PipeLayer />', () => {
     const { rerender } = renderWithPlot(plot, tree([1, 2]));
     expect(() => rerender(tree([3, 4]))).not.toThrow();
     expect(plot._Gx.lyr).toHaveLength(2);
+  });
+
+  it('plots every chunk pushed through the ref, even within one render', () => {
+    const plot = createPlot();
+    const pipe = createRef<PipeLayerHandle>();
+    let setData: (data: number[]) => void = () => {};
+    function Stream() {
+      const [data, set] = useState<number[]>([]);
+      setData = set;
+      return (
+        <PipeLayer ref={pipe} data={data} layerOptions={{ framesize: 6 }} />
+      );
+    }
+    const { unmount } = renderWithPlot(plot, <Stream />);
+    act(() => {
+      for (const chunk of [[1, 2], [3, 4], [], [5, 6]]) {
+        pipe.current?.push(chunk);
+      }
+    });
+    expect(frame(plot)).toEqual([1, 2, 3, 4, 5, 6]);
+    // The data prop still works alongside it
+    act(() => setData([7]));
+    expect(frame(plot)).toEqual([7, 2, 3, 4, 5, 6]);
+    unmount();
+    expect(pipe.current).toBeNull();
+  });
+
+  it('has a layer to push to as soon as the ref is set', () => {
+    const pushed: number[] = [];
+    const push = vi.spyOn(Plot.prototype, 'push');
+    render(
+      <StrictMode>
+        <SigPlot>
+          <PipeLayer
+            ref={(pipe) => {
+              if (!pipe) return;
+              pipe.push([1, 2]);
+              pushed.push(push.mock.calls.length);
+            }}
+          />
+        </SigPlot>
+      </StrictMode>,
+    );
+    expect(pushed.length).toBeGreaterThan(0);
+    expect(push).toHaveBeenCalledTimes(pushed.length);
+  });
+
+  it.each([
+    [3, 5],
+    [5, 4],
+    [8, 2],
+    [11, 3],
+    [20, 2],
+  ])('keeps samples in order for chunks of %i', (length, chunks) => {
+    const framesize = 8;
+    const plot = createPlot();
+    const all = range(length * chunks, 1);
+    const chunk = (i: number) =>
+      Float32Array.from(all.slice(i * length, (i + 1) * length));
+    const tree = (i: number) => (
+      <PipeLayer data={chunk(i)} layerOptions={{ framesize }} />
+    );
+    const { rerender } = renderWithPlot(plot, tree(0));
+    for (let i = 1; i < chunks; i++) rerender(tree(i));
+
+    const expected = new Array(framesize).fill(0);
+    for (const [i, value] of all.entries()) expected[i % framesize] = value;
+    expect(frame(plot)).toEqual(expected);
+  });
+
+  it('keeps complex samples in order across frames', () => {
+    const plot = createPlot();
+    renderWithPlot(
+      plot,
+      <PipeLayer
+        data={range(10, 1)}
+        options={{ format: 'CF' }}
+        layerOptions={{ framesize: 3 }}
+      />,
+    );
+    expect(frame(plot)).toEqual([6, 7, 8, 9, 4, 5]);
+  });
+
+  it('shows the newest samples when a chunk overfills a shifting frame', () => {
+    const plot = createPlot();
+    renderWithPlot(
+      plot,
+      <PipeLayer
+        data={range(8, 1)}
+        layerOptions={{ framesize: 4, drawmode: 'righttoleft' }}
+      />,
+    );
+    expect(frame(plot)).toEqual([4, 5, 6, 7]);
+  });
+
+  it('restarts with the right decoder when the format changes', () => {
+    const plot = createPlot();
+    const tree = (data: ArrayBuffer, format: string) => (
+      <PipeLayer
+        data={data}
+        options={{ format }}
+        layerOptions={{ framesize: 2 }}
+      />
+    );
+    const floats = new Float32Array([1, 2]).buffer;
+    const { rerender } = renderWithPlot(plot, tree(floats, 'SF'));
+    rerender(tree(new Int16Array([10, 20]).buffer, 'SI'));
+    expect(frame(plot)).toEqual([10, 20]);
+    // Unchanged data was already plotted, and is in the old format
+    rerender(tree(new Int16Array([10, 20]).buffer, 'SI'));
+    const push = vi.spyOn(Plot.prototype, 'push');
+    rerender(<PipeLayer options={{ format: 'SF' }} />);
+    expect(push).not.toHaveBeenCalled();
+    expect(plot._Gx.lyr).toHaveLength(1);
+  });
+
+  it('switches renderers between traces and rasters', () => {
+    const plot = createPlot();
+    const { rerender } = renderWithPlot(plot, <PipeLayer data={[1, 2]} />);
+    rerender(<PipeLayer data={[3, 4]} options={{ type: 2000, subsize: 2 }} />);
+    expect(plot._Gx.lyr).toHaveLength(1);
+    expect(plot._Gx.lyr[0]).toHaveProperty('lps');
+  });
+
+  it('keeps receiving samples and header changes while hidden', () => {
+    const plot = createPlot();
+    const tree = (data: number[], xdelta: number, display: boolean) => (
+      <PipeLayer
+        data={data}
+        options={{ xdelta }}
+        layerOptions={{ framesize: 4, display }}
+      />
+    );
+    const { rerender } = renderWithPlot(plot, tree([1, 2], 1, true));
+    rerender(tree([3, 4], 2, false));
+    rerender(tree([5], 2, true));
+    expect(frame(plot)).toEqual([5, 2, 3, 4]);
+    expect(plot._Gx.lyr[0].xdelta).toBe(2);
+  });
+
+  it('goes back to the default frame size when framesize is removed', () => {
+    const plot = createPlot();
+    const { rerender } = renderWithPlot(
+      plot,
+      <PipeLayer layerOptions={{ framesize: 4 }} />,
+    );
+    rerender(<PipeLayer />);
+    expect(plot._Gx.lyr[0].size).toBe(1024);
+  });
+
+  it('requires a subsize for rasters', () => {
+    expect(() =>
+      renderWithPlot(createPlot(), <PipeLayer options={{ type: 2000 }} />),
+    ).toThrow(/subsize/);
   });
 });

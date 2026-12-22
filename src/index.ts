@@ -15,7 +15,7 @@ export type {
 export { usePlotEvent } from './events.js';
 export type { HrefLayerProps } from './HrefLayer.js';
 export { default as HrefLayer } from './HrefLayer.js';
-export type { PipeLayerProps } from './PipeLayer.js';
+export type { PipeLayerHandle, PipeLayerProps } from './PipeLayer.js';
 export { default as PipeLayer } from './PipeLayer.js';
 export type { PluginProps } from './Plugin.js';
 export { default as Plugin } from './Plugin.js';

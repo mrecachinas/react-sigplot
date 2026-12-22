@@ -358,9 +358,49 @@ export const Plot: PlotConstructor = class extends NativePlot {
       }
       data = hcb.createArray(data);
     }
-    super.push(id, data, header, sync, rsync);
+    const layer = hcb && (this.get_layer(id) as NativeLayer | null);
+    if (layer && sync) {
+      data = fillFrames(layer, data as ArrayLike<number>, header);
+    }
+    // Native push drops samples and header changes sent to a hidden layer.
+    if (layer && layer.display === false) {
+      layer.push?.(data as ArrayLike<number>, header && { ...header }, sync);
+    } else {
+      super.push(id, data, header, sync, rsync);
+    }
   }
 };
+
+/**
+ * Writes all but the last piece of a 1-D chunk that crosses the end of the
+ * frame, and returns that piece. sigplot advances by the whole chunk even when
+ * only part of it fits, which puts the rest in the wrong place.
+ */
+function fillFrames(
+  layer: NativeLayer,
+  data: ArrayLike<number>,
+  header?: DataHeader,
+): ArrayLike<number> {
+  if (!(layer instanceof Layer1D) || !layer.hcb.pipe || layer.tle != null) {
+    return data;
+  }
+  // The header can change the frame size.
+  if (header && data.length) layer.push?.([], { ...header }, true);
+  let rest = data;
+  for (;;) {
+    const used = layer.drawmode === 'scrolling' ? (layer.position ?? 0) : 0;
+    const room = (layer.size - used) * Number(layer.hcb.spa);
+    if (!(room > 0) || rest.length <= room) return rest;
+    layer.push?.(slice(rest, 0, room), undefined, true);
+    rest = slice(rest, room);
+  }
+}
+
+function slice(data: ArrayLike<number>, start: number, end?: number) {
+  return ArrayBuffer.isView(data)
+    ? (data as Float32Array).subarray(start, end)
+    : Array.prototype.slice.call(data, start, end);
+}
 
 const mx = sigplot.mx as { _ctx?: CanvasRenderingContext2D } | undefined;
 

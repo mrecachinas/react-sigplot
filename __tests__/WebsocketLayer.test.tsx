@@ -45,6 +45,22 @@ describe('<WebsocketLayer />', () => {
     expect(socket.close).toHaveBeenCalledOnce();
   });
 
+  it('accepts a raster whose row length is sent by the server', () => {
+    const plot = createPlot();
+    renderWithPlot(
+      plot,
+      <WebsocketLayer wsurl="ws://host/a" overrides={{ type: 2000 }} />,
+    );
+    const send = (data: unknown) =>
+      FakeWebSocket.instances[0].dispatchEvent(
+        new MessageEvent('message', { data }),
+      );
+    send(JSON.stringify({ subsize: 3 }));
+    send(new Float32Array([1, 2, 3]).buffer);
+    expect(plot._Gx.lyr[0].hcb.subsize).toBe(3);
+    expect(plot._Gx.lyr[0].buf).toEqual(new Float32Array([1, 2, 3]));
+  });
+
   it('rejects invalid settings before opening a socket and closes on setup failure', () => {
     const plot = createPlot();
     expect(() =>
