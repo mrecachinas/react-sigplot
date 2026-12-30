@@ -39,6 +39,7 @@
   ],
   "scripts": {
     "dev": "vite",
+    "docs": "npm --prefix tools/typedoc run docs",
     "build": "vite build && npm run build:types",
     "build:types": "tsc -p tsconfig.build.json && tsc -p tsconfig.build.json --outDir dist/cjs && node -e \"require('fs').writeFileSync('dist/cjs/package.json', JSON.stringify({ type: 'commonjs' }))\"",
     "clean": "rm -rf ./dist",

@@ -1,5 +1,6 @@
 .DS_Store
 doc/
+/api-docs/
 
 .idea/
 dist/
