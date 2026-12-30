@@ -2,7 +2,14 @@ import { render } from '@testing-library/react';
 import { createRef, StrictMode, useLayoutEffect } from 'react';
 import sigplot from 'sigplot';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ArrayLayer, HrefLayer, PipeLayer, SigPlot, usePlot } from '../src';
+import {
+  ArrayLayer,
+  HrefLayer,
+  PipeLayer,
+  type PlotOptions,
+  SigPlot,
+  usePlot,
+} from '../src';
 import { Plot } from '../src/plot';
 import { range } from './helpers';
 
@@ -242,5 +249,60 @@ describe('<SigPlot />', () => {
     expect(() => render(<ArrayLayer data={[1]} />)).toThrow(
       'usePlot must be used within a <SigPlot> component',
     );
+  });
+});
+
+describe('options.all with more points than bufmax', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const points = 50_000;
+  const cases = [
+    {
+      name: 'XY pairs',
+      data: Array.from({ length: points }, (_, i) => [i, i]).flat(),
+      layerOptions: { mode: 'XY' },
+    },
+    { name: 'real samples', data: range(points, 1), layerOptions: {} },
+  ];
+
+  /** The x-values that reach sigplot's trace drawing. */
+  function drawnX(options: PlotOptions, layer: (typeof cases)[number]) {
+    const ref = createRef<Plot>();
+    render(
+      <SigPlot ref={ref} options={options}>
+        <ArrayLayer data={layer.data} layerOptions={layer.layerOptions} />
+      </SigPlot>,
+    );
+    const xs = new Set<number>();
+    const mx = sigplot.mx as { trace(...args: unknown[]): void };
+    vi.spyOn(mx, 'trace').mockImplementation((...args) => {
+      const [, , x, , count, start] = args as [
+        unknown,
+        unknown,
+        Float64Array,
+        unknown,
+        number,
+        number,
+      ];
+      for (const value of x.subarray(start, start + count)) xs.add(value);
+    });
+    (ref.current as unknown as { _refresh(): void })._refresh();
+    return xs;
+  }
+
+  it.each(cases)('draws all $name when bufmax covers them', (layer) => {
+    const xs = drawnX({ all: true, bufmax: points }, layer);
+    expect(xs.size).toBe(points);
+    expect(Math.max(...xs)).toBe(points - 1);
+  });
+
+  // sigplot 3.1.x reads at most bufmax samples per pass and, in XY mode,
+  // always from the start, so the rest are never drawn. When this starts
+  // passing, sigplot has fixed it: drop `.fails` and the README caveat.
+  it.fails.each(cases)('draws all $name with the default bufmax', (layer) => {
+    const xs = drawnX({ all: true }, layer);
+    expect(Math.max(...xs)).toBe(points - 1);
   });
 });
