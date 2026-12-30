@@ -114,6 +114,8 @@ Callbacks receive copies of this plugin's own boxes, so they're safe to keep in 
 
 sigplot reads some plot settings only when the plot is created and others only when `options` changes. Each is marked in its doc comment. For example, hide the grid with `nogrid` at creation, or toggle it later with `grid`.
 
+`all: true` doesn't draw past the first `bufmax` (default 32768) points of a 1-D layer in sigplot 3.1.x, whether the data is plotted against its index or as XY pairs (`layerOptions={{ mode: 'XY' }}`, or `cmode: 'IR'`). To plot a larger array, set `bufmax` at creation to at least its number of points, e.g. `options={{ all: true, expand: true, bufmax: 100000 }}`. sigplot then copies that many points into the layer's buffer at once.
+
 ## Usage
 
 ### Basic
