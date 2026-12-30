@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef } from 'react';
+import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
+import { LayerPlugins, LayerPluginsContext } from './layerPlugins.js';
 import { layerSettings, updateSettings } from './layerSettings.js';
 import type { HrefOnload, LayerId, LayerOptions } from './plot.js';
 import { usePlot } from './SigPlotContext.js';
@@ -11,6 +12,8 @@ export interface HrefLayerProps {
   onload?: HrefOnload | null;
   /** Layer settings. */
   options?: LayerOptions;
+  /** `<LayerPlugin>` components to attach to this layer. */
+  children?: ReactNode;
 }
 
 /**
@@ -24,8 +27,10 @@ export default function HrefLayer({
   href,
   onload = null,
   options,
+  children,
 }: HrefLayerProps) {
   const plot = usePlot();
+  const [plugins] = useState(() => new LayerPlugins());
   const latest = useRef({ options, onload });
   const request = useRef<{ ids: LayerId[]; settings: LayerOptions } | null>(
     null,
@@ -37,6 +42,7 @@ export default function HrefLayer({
     latest.current = { options, onload };
     const loaded: HrefOnload = (header, id) => {
       if (!active || !id) return;
+      plugins.attach(plot, plot.get_traces(id));
       latest.current.onload?.(header, id);
     };
     const settings = layerSettings(options) ?? {};
@@ -45,6 +51,7 @@ export default function HrefLayer({
     request.current = { ids, settings };
     return () => {
       active = false;
+      plugins.detach();
       for (const id of ids) plot.remove_layer(id);
       request.current = null;
     };
@@ -63,5 +70,9 @@ export default function HrefLayer({
       updateSettings(plot, id, layerSettings(previous), layerSettings(options));
     }
   }, [plot, options, onload]);
-  return null;
+  return (
+    <LayerPluginsContext.Provider value={plugins}>
+      {children}
+    </LayerPluginsContext.Provider>
+  );
 }

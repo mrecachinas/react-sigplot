@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+import { LayerPluginsContext } from './layerPlugins.js';
 import { streamSettings } from './layerSettings.js';
 import type { DataHeader, LayerOptions } from './plot.js';
 import { useLayer } from './useLayer.js';
@@ -13,6 +15,8 @@ export interface WebsocketLayerProps {
   overrides?: DataHeader;
   /** Layer settings. The default 1-D frame length is 1024. */
   options?: LayerOptions;
+  /** `<LayerPlugin>` components to attach to this layer. */
+  children?: ReactNode;
 }
 
 function settings({
@@ -37,8 +41,9 @@ export default function WebsocketLayer({
   wsurl,
   overrides,
   options,
+  children,
 }: WebsocketLayerProps) {
-  useLayer(
+  const { plugins } = useLayer(
     { wsurl, overrides, layerOptions: options },
     {
       replaces: (p, prev) => p.wsurl !== prev.wsurl,
@@ -59,5 +64,9 @@ export default function WebsocketLayer({
       },
     },
   );
-  return null;
+  return (
+    <LayerPluginsContext.Provider value={plugins}>
+      {children}
+    </LayerPluginsContext.Provider>
+  );
 }

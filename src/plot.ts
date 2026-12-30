@@ -27,8 +27,26 @@ export type BlueHeader = Record<string, unknown>;
 
 export type HrefOnload = (hcb: BlueHeader, layer: LayerId | undefined) => void;
 
+/** A range of a 1-D layer to draw in another color. */
+export interface Highlight {
+  /** Start of the range, in x-axis units. */
+  xstart: number;
+  /** End of the range, in x-axis units. */
+  xend: number;
+  /** Line color within the range (CSS color). */
+  color: string;
+  /** Identifies the highlight for `remove_highlight`. */
+  id?: string;
+}
+
 export interface PlotLayer {
   change_settings(settings: LayerOptions): void;
+  /** Highlights part of the trace (1-D layers only). */
+  add_highlight?(highlight: Highlight): void;
+  /** Removes a highlight, given the same object or its `id`. */
+  remove_highlight?(highlight: Highlight | string): void;
+  /** The layer's current highlights. */
+  get_highlights?(): Highlight[];
   [key: string]: unknown;
 }
 
@@ -61,6 +79,18 @@ export interface PlotPlugin {
   init(plot: Plot, canvas: HTMLCanvasElement): void;
   dispose?(): void;
   refresh?(canvas: HTMLCanvasElement): void;
+}
+
+/**
+ * A plugin for a single layer, used with `<LayerPlugin>`.
+ *
+ * `init` runs whenever sigplot creates the layer, including when a prop change
+ * replaces it, and `dispose` runs before that layer goes away. Type 2000 data
+ * drawn as 1-D has a layer per row, and each gets its own calls.
+ */
+export interface PlotLayerPlugin {
+  init(layer: PlotLayer, plot: Plot): void;
+  dispose?(layer: PlotLayer, plot: Plot): void;
 }
 
 /** The commonly used parts of the sigplot `Plot` API. */

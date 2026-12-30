@@ -15,6 +15,8 @@ export type {
 export { usePlotEvent } from './events.js';
 export type { HrefLayerProps } from './HrefLayer.js';
 export { default as HrefLayer } from './HrefLayer.js';
+export type { LayerPluginProps } from './LayerPlugin.js';
+export { default as LayerPlugin } from './LayerPlugin.js';
 export type { PipeLayerHandle, PipeLayerProps } from './PipeLayer.js';
 export { default as PipeLayer } from './PipeLayer.js';
 export type { PluginProps } from './Plugin.js';
@@ -27,6 +29,7 @@ export type {
   BoxesPluginOptions,
   ComplexMode,
   DataHeader,
+  Highlight,
   HrefOnload,
   LayerId,
   LayerOptions,
@@ -34,6 +37,7 @@ export type {
   Plot,
   PlotData,
   PlotLayer,
+  PlotLayerPlugin,
   PlotOptions,
   PlotPlugin,
   PlotPoint,
