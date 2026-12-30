@@ -10,7 +10,7 @@ Install: `npm install --save react-sigplot`
 
 To generate the API reference locally, run `npm ci`,
 `npm ci --prefix tools/typedoc`, and `npm run docs`, then open
-`docs/index.html`. The TypeDoc toolchain uses TypeScript 6 separately from
+`api-docs/index.html`. The TypeDoc toolchain uses TypeScript 6 separately from
 the project's TypeScript 7 toolchain. CI uploads the generated site as the
 `api-docs` artifact; it does not deploy it.
 

@@ -38,5 +38,5 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: api-docs
-          path: docs/
+          path: api-docs/
           if-no-files-found: error
