@@ -6,6 +6,14 @@ SigPlot wrapper component for React 19.
 
 Install: `npm install --save react-sigplot`
 
+## API reference
+
+To generate the API reference locally, run `npm ci`,
+`npm ci --prefix tools/typedoc`, and `npm run docs`, then open
+`docs/index.html`. The TypeDoc toolchain uses TypeScript 6 separately from
+the project's TypeScript 7 toolchain. CI uploads the generated site as the
+`api-docs` artifact; it does not deploy it.
+
 ## What is it?
 
 Provides React components that wrap the [SigPlot](https://github.com/LGSInnovations/sigplot) library. Layer components don't render DOM nodes — they perform imperative canvas operations on the parent `<SigPlot>` plot instance via React Context.
@@ -275,7 +283,7 @@ npm run build     # Build library (ESM + CommonJS + type declarations)
 
 The `Layer` abstract class has been removed. In 0.x, you could extend `Layer` to create custom layers:
 
-```jsx
+```tsx
 // 0.x — no longer supported
 import { Layer } from 'react-sigplot';
 

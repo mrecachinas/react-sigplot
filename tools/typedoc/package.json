@@ -1,0 +1,11 @@
+{
+  "name": "react-sigplot-docs",
+  "private": true,
+  "scripts": {
+    "docs": "typedoc --options ../../typedoc.json"
+  },
+  "devDependencies": {
+    "typedoc": "0.28.20",
+    "typescript": "6.0.3"
+  }
+}

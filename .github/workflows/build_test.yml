@@ -1,11 +1,11 @@
-# Lint, type-check, test, and build across supported Node.js versions
+# Lint, type-check, test, build, and generate API documentation
 name: Node.js CI
 
 on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, migrate-react-19]
 
 jobs:
   build:
@@ -27,3 +27,16 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - name: Install documentation dependencies
+        if: matrix.node-version == '22.x'
+        run: npm ci --prefix tools/typedoc
+      - name: Generate API documentation
+        if: matrix.node-version == '22.x'
+        run: npm run docs
+      - name: Upload API documentation
+        if: matrix.node-version == '22.x'
+        uses: actions/upload-artifact@v7
+        with:
+          name: api-docs
+          path: docs/
+          if-no-files-found: error
