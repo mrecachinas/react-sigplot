@@ -8,7 +8,7 @@ and user-facing docs, see [README.md](README.md).
 react-sigplot is a React 19 wrapper for [sigplot](https://github.com/LGSInnovations/sigplot)
 3.x, written in TypeScript and built with Vite. `<SigPlot>` creates a sigplot
 `Plot` and provides it through React context. Layer and plugin components
-render no DOM (`return null`); they drive the plot imperatively from effects.
+render no DOM; they drive the plot imperatively from effects.
 
 ## Commands
 
@@ -65,6 +65,9 @@ changing a component.
   layer instead loses its draw order, color, and the zoom.
   `__tests__/updates.test.tsx` checks that an updated layer looks the same as
   a newly mounted one; add new props to its cases.
+- **Layer plugins:** sigplot only has plot-level plugins. `<LayerPlugin>` is
+  ours: any code that creates or removes a layer must call
+  `LayerPlugins.attach()` after and `detach()` before (`useLayer` does).
 - **Layer options:** sigplot's own `change_settings` ignores most of them, so
   go through `updateSettings()`.
 - **Private internals:** the `Plot` subclass in `src/plot.ts` works around bugs

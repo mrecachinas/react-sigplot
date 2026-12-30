@@ -7,8 +7,9 @@ import type {
   Plot,
   PlotEventHandler,
   PlotOptions,
+  PlotPlugin,
 } from '../src';
-import { ArrayLayer, SigPlot } from '../src';
+import { ArrayLayer, LayerPlugin, SigPlot } from '../src';
 
 it('types known options and allows unlisted ones', () => {
   const plot: PlotOptions = {
@@ -60,4 +61,10 @@ it('types known options and allows unlisted ones', () => {
       <ArrayLayer data={[new Float32Array(2), new Float32Array(2)]} />
     </SigPlot>
   );
+});
+
+it('rejects plot-level plugins in a LayerPlugin', () => {
+  const plugin = {} as PlotPlugin;
+  // @ts-expect-error PlotPlugin.init takes a plot and a canvas
+  void (<LayerPlugin plugin={plugin} />);
 });

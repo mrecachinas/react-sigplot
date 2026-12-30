@@ -5,6 +5,7 @@ import {
   BlueLayer,
   BoxesPlugin,
   HrefLayer,
+  LayerPlugin,
   PipeLayer,
   SigPlot,
   WebsocketLayer,
@@ -49,6 +50,7 @@ describe('re-rendering with equal inline options', () => {
   it('does not call into sigplot', () => {
     const data = [1, 2, 3, 4];
     const hcb = blueHeader([1, 2, 3]);
+    const layerPlugin = { init: vi.fn(), dispose: vi.fn() };
     // Every options object is recreated on each render, as inline props are
     const tree = () => (
       <SigPlot options={{ autol: 100, colors: { fg: '#fff' } }}>
@@ -56,7 +58,9 @@ describe('re-rendering with equal inline options', () => {
           data={data}
           options={{ type: 1000 }}
           layerOptions={{ name: ['a'] }}
-        />
+        >
+          <LayerPlugin plugin={layerPlugin} />
+        </ArrayLayer>
         <PipeLayer options={{ type: 1000 }} layerOptions={{ framesize: 4 }} />
         <BlueLayer
           data={hcb}
@@ -84,5 +88,7 @@ describe('re-rendering with equal inline options', () => {
       expect(spy, spy.getMockName()).not.toHaveBeenCalled();
     }
     expect(plugin).not.toHaveBeenCalled();
+    expect(layerPlugin.init).toHaveBeenCalledTimes(1);
+    expect(layerPlugin.dispose).not.toHaveBeenCalled();
   });
 });

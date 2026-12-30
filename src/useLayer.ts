@@ -1,4 +1,5 @@
-import { type RefObject, useEffect, useRef } from 'react';
+import { type RefObject, useEffect, useRef, useState } from 'react';
+import { LayerPlugins } from './layerPlugins.js';
 import { layerSettings, updateSettings } from './layerSettings.js';
 import type { LayerId, LayerOptions, Plot } from './plot.js';
 import { usePlot } from './SigPlotContext.js';
@@ -28,15 +29,22 @@ export function useLayer<P extends { layerOptions?: LayerOptions }>(
     replaces,
     settings = (p) => layerSettings(p.layerOptions),
   }: LayerSpec<P>,
-): RefObject<LayerState<P>> {
+): { layer: RefObject<LayerState<P>>; plugins: LayerPlugins } {
   const plot = usePlot();
   const layer = useRef<LayerState<P>>({ id: undefined, props });
+  const [plugins] = useState(() => new LayerPlugins());
+
+  const created = (id: LayerId | undefined) => {
+    layer.current = { id, props };
+    if (id != null) plugins.attach(plot, plot.get_traces(id));
+  };
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: the layer lives as long as the plot; the effect below applies changes
   useEffect(() => {
-    layer.current = { id: create(plot, props), props };
+    created(create(plot, props));
     return () => {
       const { id } = layer.current;
+      plugins.detach();
       if (id != null) plot.remove_layer(id);
       layer.current.id = undefined;
     };
@@ -46,11 +54,10 @@ export function useLayer<P extends { layerOptions?: LayerOptions }>(
     const { id, props: prev } = layer.current;
     if (prev === props) return;
     if (id == null) {
-      layer.current.id = create(plot, props);
+      created(create(plot, props));
     } else if (replaces?.(props, prev)) {
-      layer.current.id = plot.replace_layer(id, () =>
-        create(plot, props, prev),
-      );
+      plugins.detach();
+      created(plot.replace_layer(id, () => create(plot, props, prev)));
     } else {
       if (prev.layerOptions !== props.layerOptions) {
         updateSettings(plot, id, settings(prev), settings(props));
@@ -60,5 +67,5 @@ export function useLayer<P extends { layerOptions?: LayerOptions }>(
     layer.current.props = props;
   });
 
-  return layer;
+  return { layer, plugins };
 }

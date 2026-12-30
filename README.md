@@ -84,6 +84,16 @@ Options props (`options`, `layerOptions`, `overrides`) are compared by value, so
 |`plugin`|`PlotPlugin`|required|A sigplot plugin instance|
 |`zorder`|`number`|topmost|Render order among plugins (must be > 0)|
 
+### \<LayerPlugin />
+
+Attaches a plugin to the layer it's nested in instead of the whole plot. Works in every layer component above. See [Highlighting part of a layer](#highlighting-part-of-a-layer).
+
+|Property|Type|Default|Explanation|
+|---|---|---|---|
+|`plugin`|`PlotLayerPlugin`|required|An object with `init(layer, plot)` and an optional `dispose(layer, plot)`. Compared by reference, so keep it in a constant or `useMemo`.|
+
+sigplot has no layer plugins of its own, so this isn't the interface that sigplot's plugins, such as `BoxesPlugin`, implement; use `<Plugin>` for those. `init` runs again when a prop change makes sigplot replace the layer, after `dispose` for the old one. For `HrefLayer` it runs once the file loads. Type 2000 data drawn with `layerType: '1D'` has a layer per row, each with its own calls.
+
 ### \<BoxesPlugin />
 
 Draws boxes on the plot with sigplot's boxes plugin.
@@ -106,7 +116,7 @@ Callbacks receive copies of this plugin's own boxes, so they're safe to keep in 
 - **`usePlot()`** — Returns the parent `Plot` instance from context. Use this in custom layer or plugin components.
 - **`usePlotEvent(type, handler)`** — Listens for a sigplot event (`'mtag'`, `'zoom'`, `'boxadd'`, …) on the parent plot. The handler can change on every render without re-subscribing.
 - **`SigPlotContext`** — The React context providing the `Plot` instance.
-- Types: `Plot`, `PipeLayerHandle`, `PlotLayer`, `PlotPlugin`, `LayerId`, `PlotData`, `PlotOptions`, `DataHeader`, `LayerOptions`, `BlueHeader`, `HrefOnload`, `Box`, `BoxesPluginOptions`, `BoxesPluginInstance`, `MtagEvent`, `PlotEventMap`, and each component's `*Props`.
+- Types: `Plot`, `PipeLayerHandle`, `PlotLayer`, `PlotPlugin`, `PlotLayerPlugin`, `Highlight`, `LayerId`, `PlotData`, `PlotOptions`, `DataHeader`, `LayerOptions`, `BlueHeader`, `HrefOnload`, `Box`, `BoxesPluginOptions`, `BoxesPluginInstance`, `MtagEvent`, `PlotEventMap`, and each component's `*Props`.
 
 ### Options
 
@@ -219,6 +229,43 @@ function App() {
       </button>
       <p>{added.length} boxes added</p>
     </>
+  );
+}
+```
+
+### Highlighting part of a layer
+
+Highlights recolor a range of one 1-D layer. The other layers aren't affected.
+
+```tsx
+import { useMemo } from 'react';
+import {
+  ArrayLayer,
+  type Highlight,
+  LayerPlugin,
+  type PlotLayerPlugin,
+  SigPlot,
+} from 'react-sigplot';
+
+function HighlightRange({ xstart, xend, color }: Highlight) {
+  const plugin = useMemo<PlotLayerPlugin>(() => {
+    const highlight = { xstart, xend, color };
+    return {
+      init: (layer) => layer.add_highlight?.(highlight),
+      dispose: (layer) => layer.remove_highlight?.(highlight),
+    };
+  }, [xstart, xend, color]);
+  return <LayerPlugin plugin={plugin} />;
+}
+
+function App({ signal, noise }: { signal: number[]; noise: number[] }) {
+  return (
+    <SigPlot>
+      <ArrayLayer data={signal}>
+        <HighlightRange xstart={10} xend={20} color="red" />
+      </ArrayLayer>
+      <ArrayLayer data={noise} />
+    </SigPlot>
   );
 }
 ```

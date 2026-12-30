@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+import { LayerPluginsContext } from './layerPlugins.js';
 import { layerSettings, needsNewLayer } from './layerSettings.js';
 import type { BlueHeader, DataHeader, LayerOptions } from './plot.js';
 import { useLayer } from './useLayer.js';
@@ -10,6 +12,8 @@ export interface BlueLayerProps {
   options?: DataHeader;
   /** Layer settings (e.g. `{ layerType: '2D' }`). */
   layerOptions?: LayerOptions;
+  /** `<LayerPlugin>` components to attach to this layer. */
+  children?: ReactNode;
 }
 
 /**
@@ -23,8 +27,9 @@ export default function BlueLayer({
   data,
   options,
   layerOptions,
+  children,
 }: BlueLayerProps) {
-  useLayer<BlueLayerProps>(
+  const { plugins } = useLayer<BlueLayerProps>(
     { data, options, layerOptions },
     {
       replaces: (p, prev) => {
@@ -56,5 +61,9 @@ export default function BlueLayer({
       },
     },
   );
-  return null;
+  return (
+    <LayerPluginsContext.Provider value={plugins}>
+      {children}
+    </LayerPluginsContext.Provider>
+  );
 }

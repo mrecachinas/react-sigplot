@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+import { LayerPluginsContext } from './layerPlugins.js';
 import { isRaster, layerSettings, needsNewLayer } from './layerSettings.js';
 import type { DataHeader, LayerOptions, PlotData, RasterRows } from './plot.js';
 import { useLayer } from './useLayer.js';
@@ -10,6 +12,8 @@ export interface ArrayLayerProps {
   options?: DataHeader;
   /** Layer settings (e.g. `{ framesize: 1000 }`). */
   layerOptions?: LayerOptions;
+  /** `<LayerPlugin>` components to attach to this layer. */
+  children?: ReactNode;
 }
 
 type Data = ArrayLayerProps['data'];
@@ -66,8 +70,9 @@ export default function ArrayLayer({
   data,
   options,
   layerOptions,
+  children,
 }: ArrayLayerProps) {
-  useLayer<ArrayLayerProps>(
+  const { plugins } = useLayer<ArrayLayerProps>(
     { data, options, layerOptions },
     {
       replaces,
@@ -99,5 +104,9 @@ export default function ArrayLayer({
       },
     },
   );
-  return null;
+  return (
+    <LayerPluginsContext.Provider value={plugins}>
+      {children}
+    </LayerPluginsContext.Provider>
+  );
 }

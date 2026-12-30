@@ -1,4 +1,11 @@
-import { type Ref, useEffect, useImperativeHandle, useState } from 'react';
+import {
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useImperativeHandle,
+  useState,
+} from 'react';
+import { LayerPluginsContext } from './layerPlugins.js';
 import { needsNewLayer, streamSettings } from './layerSettings.js';
 import type { DataHeader, LayerOptions, PlotData } from './plot.js';
 import { usePlot } from './SigPlotContext.js';
@@ -26,9 +33,11 @@ export interface PipeLayerProps {
   layerOptions?: LayerOptions;
   /** Receives a handle for pushing data, or `null` until the plot is ready. */
   ref?: Ref<PipeLayerHandle | null>;
+  /** `<LayerPlugin>` components to attach to this layer. */
+  children?: ReactNode;
 }
 
-type LayerProps = Omit<PipeLayerProps, 'ref'>;
+type LayerProps = Omit<PipeLayerProps, 'ref' | 'children'>;
 
 function hasData(data: PlotData | undefined): data is PlotData {
   if (data == null) return false;
@@ -59,9 +68,10 @@ export default function PipeLayer({
   options,
   layerOptions,
   ref,
+  children,
 }: PipeLayerProps) {
   const plot = usePlot();
-  const layer = useLayer<LayerProps>(
+  const { layer, plugins } = useLayer<LayerProps>(
     { data, options, layerOptions },
     {
       settings,
@@ -108,5 +118,9 @@ export default function PipeLayer({
     [handle],
   );
 
-  return null;
+  return (
+    <LayerPluginsContext.Provider value={plugins}>
+      {children}
+    </LayerPluginsContext.Provider>
+  );
 }
